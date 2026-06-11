@@ -1,0 +1,409 @@
+// API client for Yaar Admin Panel
+
+export interface Inquiry {
+  id: string
+  short_code: string
+  buyer_name: string
+  buyer_phone: string
+  product_category: string
+  product_name: string
+  quantity: number
+  location: string
+  status: string
+  urgency: string
+  created_at: string
+  quotes_received: number
+}
+
+export interface InquiryDetail {
+  inquiry: {
+    id: string
+    short_code: string
+    raw_message: string
+    structured_json: Record<string, any>
+    status: string
+    missing_fields: string[]
+    location: string
+    urgency: string
+    expires_at: string
+    created_at: string
+    metadata_json: Record<string, any>
+  }
+  buyer: {
+    id: string
+    business_name: string
+    location: string
+    industry_type: string
+    name: string
+    phone: string
+  }
+  routed_suppliers: Array<{
+    route_id: string
+    supplier_id: string
+    shop_name: string
+    phone: string
+    status: string
+    sent_at: string
+    replied_at: string | null
+    retry_count: number
+    last_error: string | null
+  }>
+  quotes: Array<{
+    quote_id: string
+    supplier_id: string
+    supplier_name: string
+    raw_reply: string
+    price: number | null
+    currency: string
+    unit: string
+    availability: string
+    delivery_time: string
+    minimum_order_qty: number
+    notes: string | null
+    created_at: string
+    parse_status: string
+  }>
+  message_logs: Array<{
+    id: string
+    direction: string
+    phone: string
+    role: string
+    message_type: string
+    text: string
+    processed: boolean
+    provider_status: string | null
+    created_at: string
+  }>
+}
+
+export interface Buyer {
+  id: string
+  business_name: string
+  location: string
+  industry_type: string
+  contact_name: string
+  phone: string
+  is_active: boolean
+  created_at: string
+  inquiries_count: number
+}
+
+export interface Supplier {
+  id: string
+  shop_name: string
+  phone: string
+  location: string
+  categories: string[]
+  products: string[]
+  materials: string[]
+  response_score: number
+  quote_quality_score: number
+  is_active: boolean
+  delivery_available: boolean
+  verification_status: string
+}
+
+export interface SupplierDetail {
+  supplier: {
+    id: string
+    shop_name: string
+    contact_name: string
+    phone: string
+    location: string
+    categories: string[]
+    products: string[]
+    materials: string[]
+    minimum_order_qty: string | null
+    delivery_available: boolean
+    cities_served: string[]
+    response_score: number
+    quote_quality_score: number
+    is_active: boolean
+    notes: string | null
+    metadata_json: Record<string, any>
+  }
+  inquiry_history: Array<{
+    route_id: string
+    inquiry_id: string
+    short_code: string
+    status: string
+    sent_at: string
+    replied_at: string | null
+    retry_count: number
+    product_name: string
+  }>
+  quote_history: Array<{
+    quote_id: string
+    inquiry_id: string
+    short_code: string
+    raw_reply: string
+    price: number | null
+    currency: string
+    unit: string
+    availability: string
+    delivery_time: string
+    created_at: string
+  }>
+}
+
+export interface Quote {
+  id: string
+  inquiry_id: string
+  short_code: string
+  supplier_id: string
+  supplier_name: string
+  raw_reply: string
+  price: number | null
+  currency: string
+  unit: string
+  availability: string
+  delivery_time: string
+  created_at: string
+  parse_status: string
+}
+
+export interface MessageLog {
+  id: string
+  whatsapp_message_id: string | null
+  phone: string
+  direction: string
+  role: string
+  message_type: string
+  text: string
+  processed: boolean
+  provider_status: string | null
+  inquiry_id: string | null
+  created_at: string
+}
+
+export interface HumanReviewInquiry {
+  id: string
+  short_code: string
+  buyer_name: string
+  buyer_phone: string
+  raw_message: string
+  structured_json: Record<string, any>
+  missing_fields: string[]
+  reason: string
+  created_at: string
+}
+
+export interface DashboardMetrics {
+  total_inquiries: number
+  open_inquiries: number
+  inquiries_waiting_for_supplier_replies: number
+  quotes_received_today: number
+  suppliers_onboarded: number
+  buyer_inquiries_today: number
+  average_supplier_response_time: string
+  inquiries_needing_human_review: number
+  pending_supplier_registrations: number
+  total_buyers: number
+}
+
+// Global fetch wrapper with credentials automatically included
+async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const absoluteUrl = path.startsWith("/") ? path : `/${path}`;
+  const response = await fetch(absoluteUrl, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options.headers,
+    },
+    credentials: "include", // Essential to send admin_session cookie
+  });
+
+  if (!response.ok) {
+    if (response.status === 401 && !path.includes("check-auth") && !path.includes("login")) {
+      // If we get an unauthorized status, trigger a redirect to login
+      if (typeof window !== "undefined") {
+        window.location.href = "/login";
+      }
+    }
+    const errorText = await response.text();
+    let errorMessage = "API error";
+    try {
+      const errJson = JSON.parse(errorText);
+      errorMessage = errJson.detail || errorMessage;
+    } catch {
+      errorMessage = errorText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  return response.json() as Promise<T>;
+}
+
+export const api = {
+  // Auth
+  async login(payload: Record<string, any>): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>("/admin/api/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async logout(): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>("/admin/api/logout", {
+      method: "POST",
+    });
+  },
+
+  async checkAuth(): Promise<{ authenticated: boolean }> {
+    return apiRequest<{ authenticated: boolean }>("/admin/api/check-auth");
+  },
+
+  // Dashboard
+  async getDashboard(): Promise<DashboardMetrics> {
+    return apiRequest<DashboardMetrics>("/admin/api/dashboard");
+  },
+
+  // Inquiries
+  async getInquiries(params?: Record<string, any>): Promise<Inquiry[]> {
+    const query = params
+      ? "?" + new URLSearchParams(
+          Object.entries(params)
+            .filter(([_, v]) => v !== undefined && v !== null && v !== "")
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : "";
+    return apiRequest<Inquiry[]>(`/admin/api/inquiries${query}`);
+  },
+
+  async getInquiryDetail(id: string): Promise<InquiryDetail> {
+    return apiRequest<InquiryDetail>(`/admin/api/inquiries/${id}`);
+  },
+
+  async updateInquiryFields(id: string, payload: Record<string, any>): Promise<{ status: string; inquiry: any }> {
+    return apiRequest<{ status: string; inquiry: any }>(`/admin/api/inquiries/${id}/update-fields`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async routeSuppliers(id: string, supplierIds: string[]): Promise<{ status: string; message: string }> {
+    return apiRequest<{ status: string; message: string }>(`/admin/api/inquiries/${id}/route-suppliers`, {
+      method: "POST",
+      body: JSON.stringify({ supplier_ids: supplierIds }),
+    });
+  },
+
+  async sendSummary(id: string): Promise<{ status: string; message: string }> {
+    return apiRequest<{ status: string; message: string }>(`/admin/api/inquiries/${id}/send-summary`, {
+      method: "POST",
+    });
+  },
+
+  async closeInquiry(id: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/inquiries/${id}/close`, {
+      method: "POST",
+    });
+  },
+
+  async retryParsing(id: string): Promise<{ status: string; inquiry: any }> {
+    return apiRequest<{ status: string; inquiry: any }>(`/admin/api/inquiries/${id}/retry-parsing`, {
+      method: "POST",
+    });
+  },
+
+  // Buyers
+  async getBuyers(): Promise<Buyer[]> {
+    return apiRequest<Buyer[]>("/admin/api/buyers");
+  },
+
+  async activateBuyer(id: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/buyers/${id}/activate`, {
+      method: "POST",
+    });
+  },
+
+  async deactivateBuyer(id: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/buyers/${id}/deactivate`, {
+      method: "POST",
+    });
+  },
+
+  // Suppliers
+  async getSuppliers(params?: Record<string, any>): Promise<Supplier[]> {
+    const query = params
+      ? "?" + new URLSearchParams(
+          Object.entries(params)
+            .filter(([_, v]) => v !== undefined && v !== null && v !== "")
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : "";
+    return apiRequest<Supplier[]>(`/admin/api/suppliers${query}`);
+  },
+
+  async getSupplierDetail(id: string): Promise<SupplierDetail> {
+    return apiRequest<SupplierDetail>(`/admin/api/suppliers/${id}`);
+  },
+
+  async createSupplier(payload: Record<string, any>): Promise<{ status: string; supplier_id: string }> {
+    return apiRequest<{ status: string; supplier_id: string }>("/admin/api/suppliers/create", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async updateSupplier(id: string, payload: Record<string, any>): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/suppliers/${id}/update`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async approveSupplier(id: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/suppliers/${id}/approve`, {
+      method: "POST",
+    });
+  },
+
+  async activateSupplier(id: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/suppliers/${id}/activate`, {
+      method: "POST",
+    });
+  },
+
+  async deactivateSupplier(id: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/suppliers/${id}/deactivate`, {
+      method: "POST",
+    });
+  },
+
+  // Quotes
+  async getQuotes(): Promise<Quote[]> {
+    return apiRequest<Quote[]>("/admin/api/quotes");
+  },
+
+  async updateQuote(id: string, payload: Record<string, any>): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/quotes/${id}/update`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
+  async askQuoteClarification(id: string, message: string): Promise<{ status: string; message: string }> {
+    return apiRequest<{ status: string; message: string }>(`/admin/api/quotes/${id}/ask-clarification`, {
+      method: "POST",
+      body: JSON.stringify({ message }),
+    });
+  },
+
+  // Message Logs
+  async getMessages(params?: Record<string, any>): Promise<MessageLog[]> {
+    const query = params
+      ? "?" + new URLSearchParams(
+          Object.entries(params)
+            .filter(([_, v]) => v !== undefined && v !== null && v !== "")
+            .map(([k, v]) => [k, String(v)])
+        ).toString()
+      : "";
+    return apiRequest<MessageLog[]>(`/admin/api/messages${query}`);
+  },
+
+  // Human Review
+  async getHumanReview(): Promise<HumanReviewInquiry[]> {
+    return apiRequest<HumanReviewInquiry[]>("/admin/api/human-review");
+  },
+}
