@@ -74,32 +74,33 @@ export default function NewSupplierPage() {
           variant="outline"
           size="icon"
           onClick={() => router.back()}
-          className="h-9 w-9 rounded-lg"
+          className="h-9 w-9 rounded-lg border-white/5 hover:bg-white/5"
         >
           <ArrowLeft size={16} />
         </Button>
         <div>
-          <h1 className="text-2xl font-black text-zinc-900 uppercase tracking-wider">Onboard Supplier</h1>
-          <p className="text-zinc-500 text-xs mt-1.5 font-bold uppercase tracking-wider">Create a new supplier profile to route sourcing inquiries</p>
+          <h1 className="text-2xl font-black text-zinc-100 uppercase tracking-wider bg-gradient-to-r from-white to-zinc-400 bg-clip-text text-transparent">Onboard Supplier</h1>
+          <p className="text-zinc-400 text-xs mt-1.5 font-bold uppercase tracking-wider">Create a new supplier profile to route sourcing inquiries</p>
         </div>
       </div>
 
       <div className="max-w-3xl">
         <form onSubmit={handleSubmit}>
-          <Card className="p-6">
+          <Card className="glass-panel border-white/5 p-6 bg-zinc-950/45 shadow-2xl">
             <CardHeader className="pb-3 pt-2 px-0">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider border-b border-zinc-100 pb-2">Primary Contact</CardTitle>
+              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Primary Contact</CardTitle>
             </CardHeader>
             <CardContent className="px-0 pb-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* Phone */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">WhatsApp Phone (required)</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">WhatsApp Phone (required)</label>
                   <Input
                     type="text"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="e.g. +919988776655"
+                    className="glass-input"
                     required
                     disabled={loading}
                   />
@@ -107,12 +108,13 @@ export default function NewSupplierPage() {
 
                 {/* Contact Name */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Contact Person Name</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Contact Person Name</label>
                   <Input
                     type="text"
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
                     placeholder="e.g. Rajesh Kumar"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
@@ -120,30 +122,32 @@ export default function NewSupplierPage() {
             </CardContent>
 
             <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider border-b border-zinc-100 pb-2">Business Details</CardTitle>
+              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Business Details</CardTitle>
             </CardHeader>
             <CardContent className="px-0 pb-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                 {/* Shop Name */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Shop / Business Name</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Shop / Business Name</label>
                   <Input
                     type="text"
                     value={shopName}
                     onChange={(e) => setShopName(e.target.value)}
                     placeholder="e.g. Rajesh Fasteners Corp"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
 
                 {/* Location */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Location / City</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Location / City</label>
                   <Input
                     type="text"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
                     placeholder="e.g. Pune"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
@@ -151,42 +155,45 @@ export default function NewSupplierPage() {
             </CardContent>
 
             <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider border-b border-zinc-100 pb-2">Catalog & Categories</CardTitle>
+              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Catalog & Categories</CardTitle>
             </CardHeader>
             <CardContent className="px-0 pb-6 space-y-4">
               <div className="grid grid-cols-1 gap-5">
                 {/* Categories */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Categories (comma-separated)</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Categories (comma-separated)</label>
                   <Input
                     type="text"
                     value={categoriesText}
                     onChange={(e) => setCategoriesText(e.target.value)}
                     placeholder="e.g. screws, nuts, bolts, anchors"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
 
                 {/* Products */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Specific Products (comma-separated)</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Specific Products (comma-separated)</label>
                   <Input
                     type="text"
                     value={productsText}
                     onChange={(e) => setProductsText(e.target.value)}
                     placeholder="e.g. hex bolt, self tapping screw, anchor bolt"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
 
                 {/* Materials */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Materials Handled (comma-separated)</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Materials Handled (comma-separated)</label>
                   <Input
                     type="text"
                     value={materialsText}
                     onChange={(e) => setMaterialsText(e.target.value)}
                     placeholder="e.g. stainless steel, carbon steel, alloy, brass"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
@@ -194,30 +201,32 @@ export default function NewSupplierPage() {
             </CardContent>
 
             <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider border-b border-zinc-100 pb-2">Logistics</CardTitle>
+              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Logistics</CardTitle>
             </CardHeader>
             <CardContent className="px-0 pb-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
                 {/* Minimum Order Qty */}
                 <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Min Order Qty</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Min Order Qty</label>
                   <Input
                     type="text"
                     value={minimumOrderQty}
                     onChange={(e) => setMinimumOrderQty(e.target.value)}
                     placeholder="e.g. 500 pcs, 50 kg"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
 
                 {/* Cities Served */}
                 <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Cities Served (comma-separated)</label>
+                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Cities Served (comma-separated)</label>
                   <Input
                     type="text"
                     value={citiesText}
                     onChange={(e) => setCitiesText(e.target.value)}
                     placeholder="e.g. Pune, Mumbai, Bangalore"
+                    className="glass-input"
                     disabled={loading}
                   />
                 </div>
@@ -230,10 +239,10 @@ export default function NewSupplierPage() {
                     type="checkbox"
                     checked={deliveryAvailable}
                     onChange={(e) => setDeliveryAvailable(e.target.checked)}
-                    className="w-4 h-4 rounded border border-zinc-300 bg-white text-[#f97316] focus:ring-[#f97316]/20 cursor-pointer"
+                    className="w-4 h-4 rounded border border-white/10 bg-zinc-950 text-primary focus:ring-primary/20 cursor-pointer accent-primary"
                     disabled={loading}
                   />
-                  <span className="text-xs font-black uppercase text-zinc-700">Delivery Available</span>
+                  <span className="text-xs font-black uppercase text-zinc-300 group-hover:text-white transition-colors">Delivery Available</span>
                 </label>
 
                 {/* Active Status checkbox */}
@@ -242,16 +251,16 @@ export default function NewSupplierPage() {
                     type="checkbox"
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="w-4 h-4 rounded border border-zinc-300 bg-white text-[#f97316] focus:ring-[#f97316]/20 cursor-pointer"
+                    className="w-4 h-4 rounded border border-white/10 bg-zinc-950 text-primary focus:ring-primary/20 cursor-pointer accent-primary"
                     disabled={loading}
                   />
-                  <span className="text-xs font-black uppercase text-zinc-700">Active in Sourcing Queue</span>
+                  <span className="text-xs font-black uppercase text-zinc-300 group-hover:text-white transition-colors">Active in Sourcing Queue</span>
                 </label>
               </div>
             </CardContent>
 
             <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider border-b border-zinc-100 pb-2">Internal Notes</CardTitle>
+              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Internal Notes</CardTitle>
             </CardHeader>
             <CardContent className="px-0 pb-6 space-y-4">
               <div className="space-y-1.5">
@@ -260,18 +269,19 @@ export default function NewSupplierPage() {
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Verified wholesaler, has direct manufacturing ties..."
                   rows={3}
-                  className="w-full p-3 rounded-lg border border-zinc-200 bg-white text-zinc-900 text-xs focus:border-[#f97316] focus-visible:ring-1 focus-visible:ring-[#f97316] focus:outline-none"
+                  className="w-full p-3 rounded-lg border border-white/10 bg-zinc-950/40 text-zinc-100 text-xs focus:border-primary focus-visible:ring-1 focus-visible:ring-primary focus:outline-none placeholder:text-zinc-600 transition-all"
                   disabled={loading}
                 />
               </div>
             </CardContent>
 
-            <div className="flex justify-end gap-3 pt-4 border-t border-zinc-100">
+            <div className="flex justify-end gap-3 pt-4 border-t border-white/5">
               <Button
                 type="button"
                 onClick={() => router.back()}
                 variant="outline"
                 disabled={loading}
+                className="border-white/5 text-zinc-400 hover:bg-white/5 hover:text-white"
               >
                 Cancel
               </Button>

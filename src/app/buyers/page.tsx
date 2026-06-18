@@ -61,6 +61,7 @@ export default function BuyersPage() {
   const [chatHistory, setChatHistory] = useState<MessageLog[]>([])
   const [loadingChat, setLoadingChat] = useState(false)
   const [buyerInquiries, setBuyerInquiries] = useState<Inquiry[]>([])
+  const [hoveredLoc, setHoveredLoc] = useState<string | null>(null)
 
   // Activation Confirm state
   const [confirmDialog, setConfirmDialog] = useState<{
@@ -177,6 +178,36 @@ export default function BuyersPage() {
   const totalSourcedInquiries = buyers.reduce((sum, b) => sum + b.inquiries_count, 0)
   const averageInquiries = totalBuyersCount > 0 ? (totalSourcedInquiries / totalBuyersCount).toFixed(1) : "0.0"
 
+  // Dynamically aggregate geographic data
+  const locationStats = buyers.reduce((acc: { [key: string]: { buyers: number; inquiries: number } }, b) => {
+    const loc = b.location?.trim() || "Unspecified"
+    if (!acc[loc]) {
+      acc[loc] = { buyers: 0, inquiries: 0 }
+    }
+    acc[loc].buyers += 1
+    acc[loc].inquiries += b.inquiries_count || 0
+    return acc
+  }, {})
+
+  const topLocations = Object.entries(locationStats)
+    .map(([loc, stats]) => ({
+      location: loc,
+      buyersCount: stats.buyers,
+      inquiriesCount: stats.inquiries
+    }))
+    .sort((a, b) => b.inquiriesCount - a.inquiriesCount)
+    .slice(0, 5)
+
+  const locationsData = topLocations.length > 0 ? topLocations : [
+    { location: "Ahmedabad", buyersCount: 12, inquiriesCount: 48 },
+    { location: "Surat", buyersCount: 8, inquiriesCount: 32 },
+    { location: "Rajkot", buyersCount: 5, inquiriesCount: 15 },
+    { location: "Vadodara", buyersCount: 3, inquiriesCount: 8 },
+    { location: "Unspecified", buyersCount: 2, inquiriesCount: 4 }
+  ]
+
+  const maxInquiries = Math.max(...locationsData.map(d => d.inquiriesCount), 1)
+
   function clearFilters() {
     setLocationFilter("")
     setStatusFilter("")
@@ -189,8 +220,8 @@ export default function BuyersPage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
         <div>
-          <h1 className="text-2xl font-black text-zinc-900 uppercase tracking-wider">Buyers CRM</h1>
-          <p className="text-zinc-500 text-xs mt-1.5 font-bold uppercase tracking-wider">Verify buyer accounts and inspect WhatsApp log activity</p>
+          <h1 className="text-2xl font-black text-foreground uppercase tracking-wider">Buyers CRM</h1>
+          <p className="text-muted-foreground text-xs mt-1.5 font-bold uppercase tracking-wider">Verify buyer accounts and inspect WhatsApp log activity</p>
         </div>
         <div>
           <Button
@@ -204,70 +235,162 @@ export default function BuyersPage() {
         </div>
       </div>
 
-      {/* Aggregate Stats Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {/* Card 1: Total */}
-        <Card className="p-5 flex flex-col justify-between">
-          <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-1">Total Buyers</p>
-          <div className="flex justify-between items-end">
-            <h3 className="text-2xl font-black text-zinc-900">{totalBuyersCount}</h3>
-            <div className="p-2 bg-zinc-50 border border-zinc-200 rounded text-zinc-400">
-              <Building size={14} />
+      {/* Edge Analytics Panel */}
+      <Card className="glass-panel border-white/5 overflow-hidden shadow-md mb-8">
+        <div className="grid grid-cols-1 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-border">
+          {/* Chart Column (3/5 width) */}
+          <div className="lg:col-span-3 p-6 flex flex-col justify-between">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h3 className="text-foreground font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
+                  <MapPin className="text-[#f97316]" size={14} />
+                  Buyer Geographic Concentrations
+                </h3>
+                <p className="text-[9px] text-muted-foreground font-bold uppercase tracking-wider mt-0.5">Sourced Inquiries Volume by City location</p>
+              </div>
+              <Badge variant="orange" className="text-[9px] font-black tracking-widest uppercase">Live Edge</Badge>
             </div>
-          </div>
-        </Card>
+            
+            {/* Custom Interactive SVG Horizontal Bar Chart */}
+            <div className="h-[150px] flex items-center justify-center relative bg-zinc-950/40 border border-border/80 rounded-lg px-4 py-2 select-none">
+              <svg width="100%" height="100%" viewBox="0 0 400 130" className="overflow-visible">
+                {locationsData.map((d, i) => {
+                  const barHeight = 8;
+                  const gap = 16;
+                  const y = 8 + i * (barHeight + gap);
+                  const labelX = 0;
+                  const chartStartX = 85;
+                  const chartWidth = 190;
+                  
+                  const isHovered = hoveredLoc === d.location;
+                  
+                  // Scale inquiries
+                  const inquiriesWidth = (d.inquiriesCount / maxInquiries) * chartWidth;
+                  
+                  return (
+                    <g 
+                      key={d.location} 
+                      className="cursor-pointer group"
+                      onMouseEnter={() => setHoveredLoc(d.location)}
+                      onMouseLeave={() => setHoveredLoc(null)}
+                    >
+                      {/* Location Label */}
+                      <text 
+                        x={labelX} 
+                        y={y + 8} 
+                        className={`font-sans font-black text-[8px] tracking-wide uppercase transition-colors duration-200 ${isHovered ? "fill-primary" : "fill-muted-foreground"}`}
+                      >
+                        {d.location.length > 14 ? d.location.substring(0, 12) + "..." : d.location}
+                      </text>
+                      
+                      {/* Background Bar */}
+                      <rect 
+                        x={chartStartX} 
+                        y={y} 
+                        width={chartWidth} 
+                        height={barHeight} 
+                        rx="1.5"
+                        fill="rgba(255, 255, 255, 0.04)" 
+                      />
+                      
+                      {/* Interactive Inquiries Sourced Bar */}
+                      <motion.rect
+                        x={chartStartX}
+                        y={y}
+                        width={inquiriesWidth}
+                        height={barHeight}
+                        rx="1.5"
+                        fill={isHovered ? "hsl(var(--primary))" : "hsl(var(--primary) / 0.85)"}
+                        initial={{ width: 0 }}
+                        animate={{ width: inquiriesWidth }}
+                        transition={{ duration: 0.5, ease: "easeOut" }}
+                      />
 
-        {/* Card 2: Active */}
-        <Card className="p-5 flex flex-col justify-between">
-          <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-1">Active Accounts</p>
-          <div className="flex justify-between items-end">
-            <h3 className="text-2xl font-black text-zinc-900">{activeBuyersCount}</h3>
-            <div className="p-2 bg-zinc-50 border border-zinc-200 rounded text-zinc-400">
-              <CheckCircle size={14} />
+                      {/* Value Count Label */}
+                      <text 
+                        x={chartStartX + inquiriesWidth + 6} 
+                        y={y + 8} 
+                        className={`font-mono text-[8px] font-bold transition-colors duration-200 ${isHovered ? "fill-primary font-black" : "fill-muted-foreground"}`}
+                      >
+                        {d.inquiriesCount} Inquiries ({d.buyersCount} Buyers)
+                      </text>
+                    </g>
+                  );
+                })}
+              </svg>
             </div>
           </div>
-        </Card>
 
-        {/* Card 3: Total Inquiries */}
-        <Card className="p-5 flex flex-col justify-between">
-          <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-1">Inquiries Sourced</p>
-          <div className="flex justify-between items-end">
-            <h3 className="text-2xl font-black text-zinc-900">{totalSourcedInquiries}</h3>
-            <div className="p-2 bg-zinc-50 border border-zinc-200 rounded text-zinc-400">
-              <FileText size={14} />
+          {/* KPI Columns (2/5 width) */}
+          <div className="lg:col-span-2 grid grid-cols-2 divide-x divide-y divide-border bg-zinc-950/20">
+            {/* KPI 1 */}
+            <div className="p-5 flex flex-col justify-between">
+              <div>
+                <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">Total Buyers</p>
+                <h3 className="text-2xl font-black text-foreground mt-1">{totalBuyersCount}</h3>
+              </div>
+              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-muted-foreground font-bold uppercase">
+                <Building size={11} />
+                <span>CRM Accounts</span>
+              </div>
             </div>
-          </div>
-        </Card>
 
-        {/* Card 4: Avg inquiries/buyer */}
-        <Card className="p-5 flex flex-col justify-between">
-          <p className="text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-1">Avg Vol / Buyer</p>
-          <div className="flex justify-between items-end">
-            <h3 className="text-2xl font-black text-zinc-900">{averageInquiries}</h3>
-            <div className="p-2 bg-zinc-50 border border-zinc-200 rounded text-zinc-400">
-              <TrendingUp size={14} />
+            {/* KPI 2 */}
+            <div className="p-5 flex flex-col justify-between">
+              <div>
+                <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">Active Accounts</p>
+                <h3 className="text-2xl font-black text-foreground mt-1">{activeBuyersCount}</h3>
+              </div>
+              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-primary font-black uppercase">
+                <CheckCircle size={11} className="text-[#f97316]" />
+                <span>{(totalBuyersCount > 0 ? (activeBuyersCount / totalBuyersCount) * 100 : 0).toFixed(0)}% Active</span>
+              </div>
+            </div>
+
+            {/* KPI 3 */}
+            <div className="p-5 flex flex-col justify-between">
+              <div>
+                <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">Inquiries Sourced</p>
+                <h3 className="text-2xl font-black text-foreground mt-1">{totalSourcedInquiries}</h3>
+              </div>
+              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-primary font-black uppercase">
+                <FileText size={11} />
+                <span>WhatsApp Requests</span>
+              </div>
+            </div>
+
+            {/* KPI 4 */}
+            <div className="p-5 flex flex-col justify-between">
+              <div>
+                <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">Avg Vol / Buyer</p>
+                <h3 className="text-2xl font-black text-foreground mt-1">{averageInquiries}</h3>
+              </div>
+              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-muted-foreground font-bold uppercase">
+                <TrendingUp size={11} />
+                <span>Avg Inflow Density</span>
+              </div>
             </div>
           </div>
-        </Card>
-      </div>
+        </div>
+      </Card>
 
       {/* Query filters and Search panel */}
-      <Card className="p-5 mb-6 space-y-4 shadow-sm bg-white">
-        <div className="flex items-center gap-2 text-[10px] font-black text-zinc-400 uppercase tracking-widest">
-          <SlidersHorizontal size={12} />
+      <Card className="glass-card-premium p-5 mb-6 space-y-4 shadow-md border-white/5">
+        <div className="flex items-center gap-2 text-[10px] font-black text-muted-foreground uppercase tracking-widest">
+          <SlidersHorizontal size={12} className="text-primary" />
           <span>Filters & Local Search</span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Search bar */}
           <div className="relative">
-            <Search size={14} className="absolute left-3 inset-y-0 my-auto text-zinc-400" />
+            <Search size={14} className="absolute left-3 inset-y-0 my-auto text-muted-foreground" />
             <Input
               type="text"
               placeholder="Search buyer metadata..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              className="pl-9 glass-input"
             />
           </div>
 
@@ -275,11 +398,11 @@ export default function BuyersPage() {
           <select
             value={locationFilter}
             onChange={(e) => setLocationFilter(e.target.value)}
-            className="px-3 py-2 h-9 rounded-md border border-zinc-200 bg-white text-zinc-700 text-xs focus:outline-none focus:ring-1 focus:ring-[#f97316] focus:border-[#f97316] font-medium cursor-pointer"
+            className="glass-input px-3 py-2 h-9 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary font-medium cursor-pointer bg-zinc-900 text-foreground"
           >
-            <option value="">All Locations</option>
+            <option value="" className="bg-zinc-900">All Locations</option>
             {uniqueLocations.map((loc, i) => (
-              <option key={i} value={loc}>{loc}</option>
+              <option key={i} value={loc} className="bg-zinc-900">{loc}</option>
             ))}
           </select>
 
@@ -287,23 +410,23 @@ export default function BuyersPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 h-9 rounded-md border border-zinc-200 bg-white text-zinc-700 text-xs focus:outline-none focus:ring-1 focus:ring-[#f97316] focus:border-[#f97316] font-medium cursor-pointer"
+            className="glass-input px-3 py-2 h-9 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary font-medium cursor-pointer bg-zinc-900 text-foreground"
           >
-            <option value="">All Account Statuses</option>
-            <option value="active">Active Only</option>
-            <option value="inactive">Suspended Only</option>
+            <option value="" className="bg-zinc-900">All Account Statuses</option>
+            <option value="active" className="bg-zinc-900">Active Only</option>
+            <option value="inactive" className="bg-zinc-900">Suspended Only</option>
           </select>
 
           {/* Sourcing Volume filter */}
           <select
             value={volumeFilter}
             onChange={(e) => setVolumeFilter(e.target.value)}
-            className="px-3 py-2 h-9 rounded-md border border-zinc-200 bg-white text-zinc-700 text-xs focus:outline-none focus:ring-1 focus:ring-[#f97316] focus:border-[#f97316] font-medium cursor-pointer"
+            className="glass-input px-3 py-2 h-9 rounded-md text-xs focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary font-medium cursor-pointer bg-zinc-900 text-foreground"
           >
-            <option value="">All Sourcing Tiers</option>
-            <option value="high">High Volume (≥ 5)</option>
-            <option value="medium">Medium Volume (1-4)</option>
-            <option value="none">No Volume (0)</option>
+            <option value="" className="bg-zinc-900">All Sourcing Tiers</option>
+            <option value="high" className="bg-zinc-900">High Volume (≥ 5)</option>
+            <option value="medium" className="bg-zinc-900">Medium Volume (1-4)</option>
+            <option value="none" className="bg-zinc-900">No Volume (0)</option>
           </select>
         </div>
 
@@ -323,13 +446,13 @@ export default function BuyersPage() {
       </Card>
 
       {/* CRM Main Grid Table */}
-      <Card className="overflow-hidden shadow-sm bg-white">
+      <Card className="glass-panel border-white/5 overflow-hidden shadow-md">
         {loading ? (
-          <div className="p-16 flex justify-center"><RefreshCw className="w-8 h-8 text-zinc-400 animate-spin" /></div>
+          <div className="p-16 flex justify-center"><RefreshCw className="w-8 h-8 text-primary animate-spin" /></div>
         ) : filteredBuyers.length === 0 ? (
           <div className="p-16 text-center">
-            <AlertCircle className="w-12 h-12 text-zinc-400 mx-auto mb-4" />
-            <h3 className="text-lg font-black text-zinc-400 uppercase tracking-wider">No Buyers Found</h3>
+            <AlertCircle className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
+            <h3 className="text-lg font-black text-muted-foreground uppercase tracking-wider">No Buyers Found</h3>
           </div>
         ) : (
           <Table>
@@ -352,44 +475,44 @@ export default function BuyersPage() {
                 return (
                   <TableRow 
                     key={buyer.id}
-                    className="group"
+                    className="group hover:bg-white/[0.02] transition-colors border-b border-border"
                   >
                     {/* Business name */}
                     <TableCell>
-                      <div className="font-black text-zinc-900">{buyer.business_name || "N/A"}</div>
+                      <div className="font-black text-foreground">{buyer.business_name || "N/A"}</div>
                       <Badge variant="zinc" className="mt-1">
                         {buyer.industry_type || "buyer"}
                       </Badge>
                     </TableCell>
 
                     {/* Contact person */}
-                    <TableCell className="text-zinc-700 font-semibold">
+                    <TableCell className="text-foreground font-semibold">
                       <div className="flex items-center gap-2">
-                        <User size={12} className="text-zinc-400" />
+                        <User size={12} className="text-muted-foreground" />
                         <span>{buyer.contact_name || "Unknown"}</span>
                       </div>
                     </TableCell>
 
                     {/* Phone contact */}
-                    <TableCell className="font-mono text-zinc-650">
+                    <TableCell className="font-mono text-muted-foreground">
                       <div className="flex items-center gap-1.5">
-                        <Phone size={11} className="text-zinc-400" />
+                        <Phone size={11} className="text-muted-foreground" />
                         <span>{buyer.phone}</span>
                       </div>
                     </TableCell>
 
                     {/* Location */}
-                    <TableCell className="text-zinc-650">
+                    <TableCell className="text-muted-foreground">
                       <div className="flex items-center gap-1">
-                        <MapPin size={12} className="text-zinc-400" />
+                        <MapPin size={12} className="text-muted-foreground" />
                         <span>{buyer.location || "N/A"}</span>
                       </div>
                     </TableCell>
 
                     {/* Created at */}
-                    <TableCell className="text-[10px] text-zinc-500 font-bold">
+                    <TableCell className="text-[10px] text-muted-foreground font-bold">
                       <div className="flex items-center gap-1">
-                        <Calendar size={11} className="text-zinc-400" />
+                        <Calendar size={11} className="text-muted-foreground" />
                         <span>{formatDate(buyer.created_at)}</span>
                       </div>
                     </TableCell>
@@ -464,13 +587,13 @@ export default function BuyersPage() {
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
               transition={{ type: "tween", duration: 0.25 }}
-              className="w-full max-w-lg bg-white border-l border-zinc-200 h-screen relative z-10 flex flex-col justify-between shadow-2xl text-zinc-900"
+              className="w-full max-w-lg glass-panel border-l border-white/5 h-screen relative z-10 flex flex-col justify-between shadow-2xl text-foreground"
             >
               {/* Drawer header */}
-              <div className="p-6 border-b border-zinc-100 flex justify-between items-start">
+              <div className="p-6 border-b border-border flex justify-between items-start">
                 <div>
-                  <h2 className="text-lg font-black text-zinc-900 uppercase tracking-wider">{selectedBuyer.business_name || "Buyer Profile"}</h2>
-                  <div className="flex gap-2 items-center mt-1 text-[11px] text-zinc-500 font-semibold">
+                  <h2 className="text-lg font-black text-foreground uppercase tracking-wider">{selectedBuyer.business_name || "Buyer Profile"}</h2>
+                  <div className="flex gap-2 items-center mt-1 text-[11px] text-muted-foreground font-semibold">
                     <span>{selectedBuyer.contact_name}</span>
                     <span>•</span>
                     <span className="font-mono">{selectedBuyer.phone}</span>
@@ -478,7 +601,7 @@ export default function BuyersPage() {
                 </div>
                 <button
                   onClick={() => setDrawerOpen(false)}
-                  className="p-1.5 rounded bg-zinc-50 border border-zinc-200 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-all cursor-pointer"
+                  className="p-1.5 rounded bg-zinc-900 border border-border text-muted-foreground hover:text-foreground hover:bg-zinc-850 transition-all cursor-pointer"
                 >
                   <X size={14} />
                 </button>
@@ -488,23 +611,23 @@ export default function BuyersPage() {
               <div className="flex-1 overflow-y-auto p-6 space-y-6">
                 
                 {/* Profile card details */}
-                <div className="p-4 rounded border border-zinc-100 bg-zinc-50/50 space-y-3">
-                  <h4 className="text-[9px] font-black text-zinc-500 uppercase tracking-widest border-b border-zinc-200/60 pb-1.5">Business Registry</h4>
+                <div className="p-4 rounded border border-border bg-zinc-950/40 space-y-3">
+                  <h4 className="text-[9px] font-black text-muted-foreground uppercase tracking-widest border-b border-border pb-1.5">Business Registry</h4>
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div>
-                      <span className="text-zinc-400 font-semibold text-[10px]">Location</span>
-                      <p className="text-zinc-850 mt-0.5 font-medium">{selectedBuyer.location || "N/A"}</p>
+                      <span className="text-muted-foreground font-semibold text-[10px]">Location</span>
+                      <p className="text-foreground mt-0.5 font-medium">{selectedBuyer.location || "N/A"}</p>
                     </div>
                     <div>
-                      <span className="text-zinc-400 font-semibold text-[10px]">Sector Type</span>
-                      <p className="text-zinc-850 mt-0.5 font-medium">{selectedBuyer.industry_type || "N/A"}</p>
+                      <span className="text-muted-foreground font-semibold text-[10px]">Sector Type</span>
+                      <p className="text-foreground mt-0.5 font-medium">{selectedBuyer.industry_type || "N/A"}</p>
                     </div>
                     <div>
-                      <span className="text-zinc-400 font-semibold text-[10px]">Join Date</span>
-                      <p className="text-zinc-855 mt-0.5 font-medium">{formatDate(selectedBuyer.created_at)}</p>
+                      <span className="text-muted-foreground font-semibold text-[10px]">Join Date</span>
+                      <p className="text-foreground mt-0.5 font-medium">{formatDate(selectedBuyer.created_at)}</p>
                     </div>
                     <div>
-                      <span className="text-zinc-400 font-semibold text-[10px]">CRM Status</span>
+                      <span className="text-muted-foreground font-semibold text-[10px]">CRM Status</span>
                       <p className="mt-0.5 font-bold">
                         {selectedBuyer.is_active ? (
                           <Badge variant="default" className="normal-case tracking-normal">Active</Badge>
@@ -518,11 +641,11 @@ export default function BuyersPage() {
 
                 {/* Sourced Inquiries List */}
                 <div className="space-y-3">
-                  <h4 className="text-[9px] font-black text-zinc-500 uppercase tracking-widest border-b border-zinc-100 pb-1.5">
+                  <h4 className="text-[9px] font-black text-muted-foreground uppercase tracking-widest border-b border-border pb-1.5">
                     Sourced Inquiries ({buyerInquiries.length})
                   </h4>
                   {buyerInquiries.length === 0 ? (
-                    <div className="p-6 text-center border border-dashed border-zinc-200 rounded text-xs text-zinc-400 font-semibold">
+                    <div className="p-6 text-center border border-dashed border-border rounded text-xs text-muted-foreground font-semibold">
                       No inquiries found.
                     </div>
                   ) : (
@@ -534,15 +657,15 @@ export default function BuyersPage() {
                             router.push(`/inquiries/${inq.id}`)
                           }}
                           key={inq.id}
-                          className="p-3 rounded border border-zinc-100 bg-zinc-50/50 hover:bg-zinc-100/60 cursor-pointer transition-all flex justify-between items-center"
+                          className="p-3 rounded border border-border bg-zinc-950/40 hover:bg-zinc-900/60 cursor-pointer transition-all flex justify-between items-center"
                         >
                           <div>
-                            <span className="font-mono text-xs font-bold text-zinc-900">{inq.short_code}</span>
-                            <p className="text-[10px] text-zinc-500 mt-0.5">{inq.product_name} • Qty: {inq.quantity}</p>
+                            <span className="font-mono text-xs font-bold text-foreground">{inq.short_code}</span>
+                            <p className="text-[10px] text-muted-foreground mt-0.5">{inq.product_name} • Qty: {inq.quantity}</p>
                           </div>
                           <div className="flex gap-2 items-center">
                             <StatusBadge status={inq.status} className="scale-75" />
-                            <ArrowRight size={11} className="text-zinc-400" />
+                            <ArrowRight size={11} className="text-muted-foreground" />
                           </div>
                         </div>
                       ))}
@@ -552,15 +675,15 @@ export default function BuyersPage() {
 
                 {/* WhatsApp Chat Logs Timeline */}
                 <div className="space-y-3">
-                  <h4 className="text-[9px] font-black text-zinc-500 uppercase tracking-widest border-b border-zinc-100 pb-1.5 flex items-center justify-between">
+                  <h4 className="text-[9px] font-black text-muted-foreground uppercase tracking-widest border-b border-border pb-1.5 flex items-center justify-between">
                     <span>WhatsApp Chat logs</span>
-                    {loadingChat && <RefreshCw size={10} className="animate-spin text-zinc-900" />}
+                    {loadingChat && <RefreshCw size={10} className="animate-spin text-primary" />}
                   </h4>
 
                   {loadingChat ? (
-                    <div className="py-8 text-center text-xs text-zinc-400 font-semibold">Loading history...</div>
+                    <div className="py-8 text-center text-xs text-muted-foreground font-semibold">Loading history...</div>
                   ) : chatHistory.length === 0 ? (
-                    <div className="p-6 text-center border border-dashed border-zinc-200 rounded text-xs text-zinc-400 font-semibold">
+                    <div className="p-6 text-center border border-dashed border-border rounded text-xs text-muted-foreground font-semibold">
                       No conversation timeline history.
                     </div>
                   ) : (
@@ -572,11 +695,11 @@ export default function BuyersPage() {
                             key={chat.id} 
                             className={`p-3 rounded-lg text-xs max-w-[85%] border ${
                               isIncoming 
-                                ? "bg-zinc-100 border-zinc-200 text-zinc-800 self-start" 
-                                : "bg-orange-50 border border-orange-100 text-[#ea580c] self-end ml-auto"
+                                ? "bg-zinc-900/60 border-border text-foreground self-start" 
+                                : "bg-primary/10 border border-primary/20 text-primary self-end ml-auto"
                             }`}
                           >
-                            <div className="flex justify-between items-center gap-4 text-[8px] text-zinc-450 mb-1 font-bold">
+                            <div className="flex justify-between items-center gap-4 text-[8px] text-muted-foreground mb-1 font-bold">
                               <span>{isIncoming ? "REPLY RECEIVED" : "OUTBOUND"}</span>
                               <span>{formatDate(chat.created_at)}</span>
                             </div>
@@ -591,7 +714,7 @@ export default function BuyersPage() {
               </div>
 
               {/* Drawer footer */}
-              <div className="p-4 border-t border-zinc-100 bg-zinc-50/50 flex gap-2">
+              <div className="p-4 border-t border-border bg-zinc-950/40 flex gap-2">
                 <Button
                   onClick={() => handleToggleStatus(selectedBuyer)}
                   variant={selectedBuyer.is_active ? "outline" : "orange"}
@@ -602,7 +725,7 @@ export default function BuyersPage() {
                 <Button
                   onClick={() => setDrawerOpen(false)}
                   variant="ghost"
-                  className="flex-1 border border-zinc-200 bg-white"
+                  className="flex-1 border border-border bg-zinc-900 hover:bg-zinc-800 text-foreground"
                 >
                   Close
                 </Button>

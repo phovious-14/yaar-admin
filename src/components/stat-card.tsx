@@ -39,22 +39,22 @@ export default function StatCard({
     >
       <Card
         className={cn(
-          "h-full p-6 flex flex-col justify-between relative overflow-hidden transition-all duration-200 border-zinc-200 shadow-sm",
-          onClick && "hover:border-[#f97316] hover:shadow-[0_4px_20px_rgba(249,115,22,0.05)]",
-          highlight && "border-[#f97316]/30 bg-orange-50/20",
+          "glass-panel border-white/5 h-full p-6 flex flex-col justify-between relative overflow-hidden transition-all duration-200 bg-zinc-950/45 shadow-2xl",
+          onClick && "hover:border-primary hover:shadow-[0_4px_25px_rgba(249,115,22,0.15)]",
+          highlight && "border-primary/30 bg-primary/10 shadow-lg shadow-orange-500/5",
           className
         )}
       >
         <div className="flex justify-between items-start mb-4">
           <div>
-            <p className="text-[9px] font-black text-zinc-500 tracking-wider uppercase mb-1">{title}</p>
-            <h3 className="text-2xl font-black text-zinc-900 tracking-tight">{value}</h3>
+            <p className="text-[9px] font-black text-zinc-400 tracking-wider uppercase mb-1">{title}</p>
+            <h3 className="text-2xl font-black text-zinc-100 tracking-tight">{value}</h3>
           </div>
           <div className={cn(
             "p-2.5 rounded border transition-colors",
             highlight 
-              ? "bg-[#f97316] border-[#f97316] text-white shadow-sm shadow-orange-500/10" 
-              : "bg-zinc-50 border-zinc-200 text-zinc-400"
+              ? "bg-primary border-primary text-white shadow-sm shadow-orange-500/10" 
+              : "bg-zinc-900/50 border-white/5 text-zinc-400"
           )}>
             <Icon size={16} />
           </div>
@@ -63,14 +63,14 @@ export default function StatCard({
         <div>
           {trend && (
             <div className="flex items-center gap-1.5 text-[10px] mt-2">
-              <span className="font-extrabold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200">
+              <span className="font-extrabold px-1.5 py-0.5 rounded bg-zinc-900/50 text-zinc-300 border border-white/5">
                 {trend.value}
               </span>
-              <span className="text-zinc-500 font-semibold">{trend.label}</span>
+              <span className="text-zinc-450 font-semibold">{trend.label}</span>
             </div>
           )}
           {description && !trend && (
-            <p className="text-[10px] text-zinc-500 mt-2 font-semibold">{description}</p>
+            <p className="text-[10px] text-zinc-400 mt-2 font-semibold">{description}</p>
           )}
         </div>
       </Card>

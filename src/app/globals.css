@@ -27,26 +27,26 @@
 }
 
 :root {
-  --background: 0 0% 100%;
-  --foreground: 240 10% 3.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 240 10% 3.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 240 10% 3.9%;
-  --primary: 240 5.9% 10%;
-  --primary-foreground: 0 0% 98%;
-  --secondary: 240 4.8% 95.9%;
-  --secondary-foreground: 240 5.9% 10%;
-  --muted: 240 4.8% 95.9%;
-  --muted-foreground: 240 3.8% 46.1%;
-  --accent: 24.6 95% 53.1%; /* Orange */
+  --background: 240 10% 3.9%; /* deep zinc-950 #09090b */
+  --foreground: 0 0% 98%;     /* near-white zinc-50 #f4f4f5 */
+  --card: 240 10% 5.9%;       /* deep zinc-900 #0f0f12 */
+  --card-foreground: 0 0% 98%;
+  --popover: 240 10% 4.9%;    /* deep zinc-950 #0c0c0e */
+  --popover-foreground: 0 0% 98%;
+  --primary: 24.6 95% 53.1%;  /* orange-500 #f97316 */
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5.9% 10%;  /* deep zinc-900 */
+  --secondary-foreground: 0 0% 98%;
+  --muted: 240 5.9% 10%;      /* deep zinc-900 */
+  --muted-foreground: 240 5% 64.9%; /* zinc-400 */
+  --accent: 24.6 95% 53.1%;   /* orange #f97316 */
   --accent-foreground: 0 0% 100%;
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 0 0% 98%;
-  --border: 240 5.9% 90%;
-  --input: 240 5.9% 90%;
-  --ring: 24.6 95% 53.1%;
-  --radius: 0.5rem;
+  --border: 240 5.9% 15%;     /* zinc-800 #27272a */
+  --input: 240 5.9% 15%;      /* zinc-800 #27272a */
+  --ring: 24.6 95% 53.1%;     /* orange */
+  --radius: 0.75rem;
 }
 
 body {
@@ -64,7 +64,7 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.2);
+  background: hsl(var(--border));
   border-radius: 99px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -73,32 +73,37 @@ body {
 
 /* Premium Classes with 60/30/10 styling */
 .glass-panel {
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--border));
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  background: rgba(15, 15, 18, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
 }
 
 .glass-card-premium {
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--border));
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.02);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  background: rgba(15, 15, 18, 0.45);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2);
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .glass-card-premium:hover {
-  border-color: hsl(var(--accent));
-  box-shadow: 0 4px 20px rgba(249, 115, 22, 0.05);
+  border-color: hsl(var(--accent) / 0.5);
+  box-shadow: 0 4px 25px rgba(249, 115, 22, 0.1);
+  transform: translateY(-2px);
 }
 
 .glass-input {
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--border));
+  background: rgba(9, 9, 11, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: hsl(var(--foreground));
-  transition: all 0.15s ease-in-out;
+  transition: all 0.2s ease;
 }
 .glass-input:focus {
   border-color: hsl(var(--ring));
   outline: none;
-  box-shadow: 0 0 0 1px hsl(var(--ring));
+  box-shadow: 0 0 0 2px hsl(var(--ring) / 0.15);
 }
 
 /* Orange Active Indicator Bar */
@@ -114,10 +119,33 @@ body {
   width: 3px;
   background-color: hsl(var(--accent));
   border-radius: 99px;
+  box-shadow: 0 0 8px hsl(var(--accent));
 }
 
 /* Light overlay backdrop with blur */
 .drawer-backdrop {
-  background: rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.bg-dot-matrix {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+}
+
+.glass-effect {
+  background: rgba(15, 15, 18, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hover-lift {
+  transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.25s ease;
+}
+.hover-lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  border-color: hsl(var(--accent) / 0.4);
 }

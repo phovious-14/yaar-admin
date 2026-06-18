@@ -33,15 +33,14 @@ export default function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   
-  // Exclude login page from rendering sidebar
-  if (pathname === "/login") return null
-
   const [isOpen, setIsOpen] = useState(true)
   const [counts, setCounts] = useState({ review: 0, pendingSuppliers: 0 })
   const [userName, setUserName] = useState("Admin Operation")
 
   // Load counts for notification badges
   useEffect(() => {
+    if (pathname === "/login") return;
+    
     async function loadCounts() {
       try {
         const metrics = await api.getDashboard()
@@ -56,7 +55,10 @@ export default function Sidebar() {
     loadCounts()
     const interval = setInterval(loadCounts, 15000) // update every 15s
     return () => clearInterval(interval)
-  }, [])
+  }, [pathname])
+
+  // Exclude login page from rendering sidebar
+  if (pathname === "/login") return null
 
   const navItems = [
     { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -103,12 +105,12 @@ export default function Sidebar() {
       <motion.aside
         animate={{ width: isOpen ? 260 : 80 }}
         transition={{ duration: 0.3, ease: "easeInOut" }}
-        className="hidden md:flex md:sticky top-0 left-0 h-screen z-45 bg-black border-r border-zinc-900 flex-col justify-between shrink-0"
+        className="hidden md:flex md:sticky top-4 left-4 h-[calc(100vh-2rem)] z-45 bg-zinc-950/45 backdrop-blur-xl border border-white/5 rounded-2xl flex-col justify-between shrink-0 shadow-2xl shadow-black/40 m-4 mr-0"
       >
         <div>
           {/* Logo Brand Area */}
-          <div className="h-16 flex items-center px-6 border-b border-zinc-900 gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#f97316] flex items-center justify-center font-black text-white">
+          <div className="h-16 flex items-center px-6 border-b border-white/5 gap-3">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center font-black text-white shadow-[0_0_15px_rgba(249,115,22,0.35)]">
               Y
             </div>
             {isOpen && (
@@ -122,7 +124,7 @@ export default function Sidebar() {
               </motion.span>
             )}
           </div>
-
+ 
           {/* Navigation Links */}
           <nav className="mt-6 px-3 space-y-1">
             {navItems.map((item) => {
@@ -133,18 +135,18 @@ export default function Sidebar() {
               if (item.name === "Human Review") {
                 badgeVariant = "destructive"
               }
-
+ 
               const linkEl = (
                 <Link
                   href={item.href}
                   className={cn(
                     "flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 group relative cursor-pointer",
                     isActive 
-                      ? "bg-zinc-900 text-white glowing-active-bar font-bold" 
-                      : "text-zinc-400 hover:text-white hover:bg-zinc-900/40 border-l-2 border-transparent"
+                      ? "bg-white/[0.06] text-white border border-white/5 shadow-inner glowing-active-bar font-bold" 
+                      : "text-zinc-400 hover:text-white hover:bg-white/[0.04] border-l-2 border-transparent"
                   )}
                 >
-                  <Icon size={18} className={cn("transition-transform group-hover:scale-105", isActive ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")} />
+                  <Icon size={18} className={cn("transition-transform duration-200 group-hover:scale-105 group-hover:rotate-3", isActive ? "text-white" : "text-zinc-400 group-hover:text-zinc-200")} />
                   {isOpen && (
                     <motion.span 
                       initial={{ opacity: 0 }}
@@ -189,11 +191,11 @@ export default function Sidebar() {
 
         {/* User Status & Logout */}
         <div className="p-4 space-y-4">
-          <Separator className="bg-zinc-900" />
+          <Separator className="bg-white/5" />
           
           {isOpen && (
             <div className="px-2">
-              <p className="text-[9px] text-zinc-550 font-bold uppercase tracking-wider">Logged in as</p>
+              <p className="text-[9px] text-zinc-500 font-bold uppercase tracking-wider">Logged in as</p>
               <p className="text-xs font-black text-zinc-350 truncate mt-0.5">{userName}</p>
             </div>
           )}
@@ -201,7 +203,7 @@ export default function Sidebar() {
           <Button
             onClick={handleLogout}
             variant="ghost"
-            className="w-full flex items-center justify-center gap-2 border border-zinc-900 hover:border-red-500/30 hover:bg-red-500/10 text-zinc-400 hover:text-red-400 transition-all duration-200"
+            className="w-full flex items-center justify-center gap-2 border border-white/5 hover:border-red-500/30 hover:bg-red-500/10 text-zinc-400 hover:text-red-400 transition-all duration-200"
           >
             <LogOut size={14} />
             {isOpen && <span>Logout</span>}
@@ -210,7 +212,7 @@ export default function Sidebar() {
       </motion.aside>
 
       {/* Mobile Floating Bottom Nav Bar (visible on screens smaller than md) */}
-      <div className="fixed bottom-4 left-4 right-4 h-16 bg-black border border-zinc-900 rounded-2xl z-50 flex items-center justify-around px-2 shadow-2xl shadow-black/85 md:hidden">
+      <div className="fixed bottom-4 left-4 right-4 h-16 bg-zinc-950/80 backdrop-blur-xl border border-white/5 rounded-2xl z-50 flex items-center justify-around px-2 shadow-2xl shadow-black/85 md:hidden">
         {mobilePrimaryItems.map((item) => {
           const Icon = item.icon
           const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))
@@ -223,7 +225,7 @@ export default function Sidebar() {
             >
               <Icon size={20} className={isActive ? "text-[#f97316]" : "text-zinc-400"} />
               {isActive && (
-                <span className="absolute bottom-1 w-1 h-1 rounded-full bg-[#f97316]" />
+                <span className="absolute bottom-1 w-1 h-1 rounded-full bg-[#f97316] shadow-[0_0_8px_rgba(249,115,22,0.6)]" />
               )}
               {item.badge !== undefined && (
                 <Badge 
@@ -239,7 +241,7 @@ export default function Sidebar() {
             </Link>
           )
         })}
-
+ 
         {/* More Actions Trigger */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -247,7 +249,7 @@ export default function Sidebar() {
               <MoreHorizontal size={20} />
             </button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="end" sideOffset={12} className="w-48 bg-black border border-zinc-900 text-white mb-2">
+          <DropdownMenuContent side="top" align="end" sideOffset={12} className="w-48 bg-zinc-950 border border-white/5 text-foreground mb-2">
             <DropdownMenuItem onClick={() => router.push("/buyers")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
               <Building size={14} />
               <span>Buyers CRM</span>
@@ -260,8 +262,8 @@ export default function Sidebar() {
               <MessageSquare size={14} />
               <span>Message Logs</span>
             </DropdownMenuItem>
-            <DropdownMenuSeparator className="bg-zinc-900" />
-            <DropdownMenuItem onClick={handleLogout} className="text-red-400 focus:bg-red-500/10 focus:text-red-400 gap-2">
+            <DropdownMenuSeparator className="bg-white/5" />
+            <DropdownMenuItem onClick={handleLogout} className="text-red-400 focus:bg-red-500/20 focus:text-red-400 gap-2">
               <LogOut size={14} />
               <span>Logout</span>
             </DropdownMenuItem>

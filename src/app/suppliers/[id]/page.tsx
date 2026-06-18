@@ -146,76 +146,80 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
         </Button>
         <div>
           <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl font-black text-zinc-900 uppercase tracking-wider">{detail.supplier.shop_name}</h1>
+            <h1 className="text-2xl font-black text-foreground uppercase tracking-wider">{detail.supplier.shop_name}</h1>
             <StatusBadge status={detail.supplier.metadata_json?.verification_status || "pending"} />
             {detail.supplier.is_active ? (
-              <span className="flex items-center gap-1 text-xs font-black text-[#ea580c]">
+              <span className="flex items-center gap-1 text-xs font-black text-primary">
                 <CheckCircle size={14} />
                 <span>Active</span>
               </span>
             ) : (
-              <span className="flex items-center gap-1 text-xs font-bold text-zinc-400">
+              <span className="flex items-center gap-1 text-xs font-bold text-muted-foreground">
                 <XCircle size={14} />
                 <span>Inactive</span>
               </span>
             )}
           </div>
-          <p className="text-zinc-500 text-xs mt-1.5 font-bold uppercase tracking-wider">Phone contact: <span className="font-mono text-zinc-800 font-extrabold">{detail.supplier.phone}</span></p>
+          <p className="text-muted-foreground text-xs mt-1.5 font-bold uppercase tracking-wider">Phone contact: <span className="font-mono text-foreground font-extrabold">{detail.supplier.phone}</span></p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* LEFT COLUMN: Update Profile Form */}
         <form onSubmit={handleUpdate} className="lg:col-span-7 space-y-6">
-          <Card>
+          <Card className="glass-panel border-white/5">
             <CardHeader className="pb-3 pt-6 px-6">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider">Profile details</CardTitle>
+              <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">Profile details</CardTitle>
             </CardHeader>
             <CardContent className="px-6 pb-6 space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Shop / Business name</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Shop / Business name</label>
                   <Input
                     type="text"
                     value={shopName}
                     onChange={(e) => setShopName(e.target.value)}
                     required
+                    className="glass-input h-9"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Contact Name</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Contact Name</label>
                   <Input
                     type="text"
                     value={contactName}
                     onChange={(e) => setContactName(e.target.value)}
+                    className="glass-input h-9"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Location / Base City</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Location / Base City</label>
                   <Input
                     type="text"
                     value={location}
                     onChange={(e) => setLocation(e.target.value)}
+                    className="glass-input h-9"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Min Order Qty</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Min Order Qty</label>
                   <Input
                     type="text"
                     value={minimumOrderQty}
                     onChange={(e) => setMinimumOrderQty(e.target.value)}
+                    className="glass-input h-9"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Response score (0-5)</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Response score (0-5)</label>
                   <Input
                     type="number"
                     step="0.1"
@@ -223,11 +227,12 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     max="5"
                     value={responseScore}
                     onChange={(e) => setResponseScore(e.target.value)}
+                    className="glass-input h-9"
                   />
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Quote Quality score (0-5)</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Quote Quality score (0-5)</label>
                   <Input
                     type="number"
                     step="0.1"
@@ -235,43 +240,48 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     max="5"
                     value={quoteQualityScore}
                     onChange={(e) => setQuoteQualityScore(e.target.value)}
+                    className="glass-input h-9"
                   />
                 </div>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Categories (comma-separated)</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Categories (comma-separated)</label>
                 <Input
                   type="text"
                   value={categoriesText}
                   onChange={(e) => setCategoriesText(e.target.value)}
+                  className="glass-input h-9"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Products list (comma-separated)</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Products list (comma-separated)</label>
                 <Input
                   type="text"
                   value={productsText}
                   onChange={(e) => setProductsText(e.target.value)}
+                  className="glass-input h-9"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Materials catalog (comma-separated)</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Materials catalog (comma-separated)</label>
                 <Input
                   type="text"
                   value={materialsText}
                   onChange={(e) => setMaterialsText(e.target.value)}
+                  className="glass-input h-9"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Cities Served (comma-separated)</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Cities Served (comma-separated)</label>
                 <Input
                   type="text"
                   value={citiesText}
                   onChange={(e) => setCitiesText(e.target.value)}
+                  className="glass-input h-9"
                 />
               </div>
 
@@ -281,9 +291,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     type="checkbox"
                     checked={deliveryAvailable}
                     onChange={(e) => setDeliveryAvailable(e.target.checked)}
-                    className="w-4 h-4 rounded border border-zinc-300 bg-white text-[#f97316] focus:ring-[#f97316]/20 cursor-pointer"
+                    className="w-4 h-4 rounded border border-border bg-zinc-950 text-primary focus:ring-primary/20 cursor-pointer"
                   />
-                  <span className="text-xs font-black uppercase text-zinc-700">Delivery Available</span>
+                  <span className="text-xs font-black uppercase text-muted-foreground">Delivery Available</span>
                 </label>
 
                 <label className="flex items-center gap-2 cursor-pointer select-none">
@@ -291,23 +301,23 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                     type="checkbox"
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="w-4 h-4 rounded border border-zinc-300 bg-white text-[#f97316] focus:ring-[#f97316]/20 cursor-pointer"
+                    className="w-4 h-4 rounded border border-border bg-zinc-950 text-primary focus:ring-primary/20 cursor-pointer"
                   />
-                  <span className="text-xs font-black uppercase text-zinc-700">Active Queue</span>
+                  <span className="text-xs font-black uppercase text-muted-foreground">Active Queue</span>
                 </label>
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Internal Notes</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Internal Notes</label>
                 <textarea
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
-                  className="w-full p-3 rounded-lg border border-zinc-200 bg-white text-zinc-900 text-xs focus:border-[#f97316] focus-visible:ring-1 focus-visible:ring-[#f97316] focus:outline-none"
+                  className="w-full p-3 rounded-lg glass-input text-xs focus:outline-none"
                 />
               </div>
 
-              <div className="flex justify-end pt-3 border-t border-zinc-100">
+              <div className="flex justify-end pt-3 border-t border-border">
                 <Button
                   type="submit"
                   disabled={saving}
@@ -334,17 +344,17 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
 
         {/* RIGHT COLUMN: History Timelines */}
         <div className="lg:col-span-5 space-y-6">
-          <Card className="p-6">
+          <Card className="glass-panel border-white/5 p-6">
             {/* Tabs header */}
-            <div className="flex border-b border-zinc-200 mb-4">
+            <div className="flex border-b border-border mb-4">
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => setActiveTab("inquiries")}
                 className={`flex-1 pb-3 text-center border-b-2 rounded-none hover:bg-transparent h-auto py-1 ${
                   activeTab === "inquiries" 
-                    ? "border-[#f97316] text-[#ea580c] font-black" 
-                    : "border-transparent text-zinc-500 hover:text-zinc-800"
+                    ? "border-primary text-primary font-black" 
+                    : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Inquiry History ({detail.inquiry_history.length})
@@ -355,8 +365,8 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                 onClick={() => setActiveTab("quotes")}
                 className={`flex-1 pb-3 text-center border-b-2 rounded-none hover:bg-transparent h-auto py-1 ${
                   activeTab === "quotes" 
-                    ? "border-[#f97316] text-[#ea580c] font-black" 
-                    : "border-transparent text-zinc-500 hover:text-zinc-800"
+                    ? "border-primary text-primary font-black" 
+                    : "border-transparent text-muted-foreground hover:text-foreground"
                 }`}
               >
                 Quote History ({detail.quote_history.length})
@@ -367,18 +377,18 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
             {activeTab === "inquiries" && (
               <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
                 {detail.inquiry_history.length === 0 ? (
-                  <p className="text-zinc-500 text-xs text-center py-8">No inquiries routed to this supplier yet.</p>
+                  <p className="text-muted-foreground text-xs text-center py-8">No inquiries routed to this supplier yet.</p>
                 ) : (
                   detail.inquiry_history.map((h) => (
                     <div 
                       key={h.route_id}
                       onClick={() => router.push(`/inquiries/${h.inquiry_id}`)}
-                      className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/50 hover:bg-zinc-100/60 cursor-pointer transition-all flex justify-between items-start"
+                      className="p-3.5 rounded-xl border border-border bg-zinc-900/40 hover:bg-zinc-900/80 cursor-pointer transition-all flex justify-between items-start"
                     >
                       <div>
-                        <div className="font-extrabold text-[#ea580c] text-xs font-mono">{h.short_code}</div>
-                        <p className="text-[10px] text-zinc-500 mt-1 font-bold">{h.product_name}</p>
-                        <p className="text-[10px] text-zinc-400 mt-1 font-medium">Routed: {formatDate(h.sent_at)}</p>
+                        <div className="font-extrabold text-primary text-xs font-mono">{h.short_code}</div>
+                        <p className="text-[10px] text-muted-foreground mt-1 font-bold">{h.product_name}</p>
+                        <p className="text-[10px] text-muted-foreground/60 mt-1 font-medium">Routed: {formatDate(h.sent_at)}</p>
                       </div>
                       <StatusBadge status={h.status} className="scale-90" />
                     </div>
@@ -391,24 +401,24 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
             {activeTab === "quotes" && (
               <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
                 {detail.quote_history.length === 0 ? (
-                  <p className="text-zinc-500 text-xs text-center py-8">No quotes submitted by this supplier yet.</p>
+                  <p className="text-muted-foreground text-xs text-center py-8">No quotes submitted by this supplier yet.</p>
                 ) : (
                   detail.quote_history.map((q) => (
                     <div 
                       key={q.quote_id}
                       onClick={() => router.push(`/inquiries/${q.inquiry_id}`)}
-                      className="p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/50 hover:bg-zinc-100/60 cursor-pointer transition-all flex justify-between items-start"
+                      className="p-3.5 rounded-xl border border-border bg-zinc-900/40 hover:bg-zinc-900/80 cursor-pointer transition-all flex justify-between items-start"
                     >
                       <div>
-                        <div className="font-extrabold text-[#ea580c] text-xs font-mono">{q.short_code}</div>
-                        <p className="text-[10px] text-zinc-550 mt-1 italic font-medium">&ldquo;{q.raw_reply.substring(0, 80)}...&rdquo;</p>
-                        <p className="text-[10px] text-zinc-400 mt-1 font-semibold">{formatDate(q.created_at)}</p>
+                        <div className="font-extrabold text-primary text-xs font-mono">{q.short_code}</div>
+                        <p className="text-[10px] text-muted-foreground mt-1 italic font-medium">&ldquo;{q.raw_reply.substring(0, 80)}...&rdquo;</p>
+                        <p className="text-[10px] text-muted-foreground/80 mt-1 font-semibold">{formatDate(q.created_at)}</p>
                       </div>
                       <div className="text-right">
-                        <span className="text-sm font-black text-zinc-900">
+                        <span className="text-sm font-black text-foreground">
                           {q.price !== null ? `₹${q.price}` : "N/A"}
                         </span>
-                        <p className="text-[9px] text-zinc-500 mt-0.5 font-bold">per {q.unit || "unit"}</p>
+                        <p className="text-[9px] text-muted-foreground mt-0.5 font-bold">per {q.unit || "unit"}</p>
                       </div>
                     </div>
                   ))

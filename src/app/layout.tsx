@@ -1,10 +1,10 @@
 import type { Metadata } from "next"
-import { Geist } from "next/font/google"
+import { Plus_Jakarta_Sans } from "next/font/google"
 import "./globals.css"
 import LayoutWrapper from "@/components/layout-wrapper"
 import { Toaster } from "sonner"
 
-const geist = Geist({ 
+const sansFont = Plus_Jakarta_Sans({ 
   subsets: ["latin"],
   variable: "--font-sans",
 })
@@ -20,8 +20,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className={`${geist.variable} h-full antialiased`}>
-      <body className="min-h-full bg-white font-sans antialiased text-black flex flex-col w-full overflow-x-hidden">
+    <html lang="en" className={`${sansFont.variable} h-full antialiased`}>
+      <body className="min-h-full bg-background font-sans antialiased text-foreground flex flex-col w-full overflow-x-hidden">
         <LayoutWrapper>
           {children}
         </LayoutWrapper>
@@ -30,3 +30,4 @@ export default function RootLayout({
     </html>
   )
 }
+

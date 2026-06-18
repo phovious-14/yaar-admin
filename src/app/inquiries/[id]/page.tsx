@@ -30,7 +30,7 @@ import { api, InquiryDetail, Supplier, Quote } from "@/lib/api"
 import StatusBadge from "@/components/status-badge"
 import ConfirmDialog from "@/components/confirm-dialog"
 import PageTransition from "@/components/page-transition"
-import { formatDate } from "@/lib/utils"
+import { cn, formatDate } from "@/lib/utils"
 
 // Shadcn UI Components
 import { Button } from "@/components/ui/button"
@@ -379,13 +379,13 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
           </Button>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-black text-zinc-900 uppercase tracking-wider">{inquiry.short_code}</h1>
+              <h1 className="text-2xl font-black text-foreground uppercase tracking-wider">{inquiry.short_code}</h1>
               <StatusBadge status={inquiry.status} />
               <Badge variant={inquiry.urgency === "high" ? "destructive" : inquiry.urgency === "medium" ? "orange" : "zinc"}>
                 {inquiry.urgency} Urgency
               </Badge>
             </div>
-            <p className="text-zinc-500 text-xs mt-1.5 font-bold uppercase tracking-wider">Buyer: <span className="text-zinc-800">{buyer.business_name}</span> ({buyer.name}) • Created on {formatDate(inquiry.created_at)}</p>
+            <p className="text-muted-foreground text-xs mt-1.5 font-bold uppercase tracking-wider">Buyer: <span className="text-foreground">{buyer.business_name}</span> ({buyer.name}) • Created on {formatDate(inquiry.created_at)}</p>
           </div>
         </div>
 
@@ -396,7 +396,7 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
               onClick={handleRetryParsing}
               disabled={retryingParsing}
               variant="outline"
-              className="text-[#ea580c] hover:bg-zinc-100 hover:text-[#ea580c] font-black"
+              className="text-[#ea580c] hover:bg-zinc-900 hover:text-[#ea580c] font-black"
             >
               <Sparkles size={12} className={retryingParsing ? "animate-pulse" : ""} />
               <span>{retryingParsing ? "AI Agent Parsing..." : "Retry AI Parsing"}</span>
@@ -417,7 +417,7 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
               onClick={handleCloseInquiry}
               disabled={closingInquiry}
               variant="outline"
-              className="hover:bg-red-50 hover:text-red-650 hover:border-red-200"
+              className="hover:bg-red-950/20 hover:text-red-400 hover:border-red-500/30"
             >
               <span>Close Inquiry</span>
             </Button>
@@ -431,19 +431,19 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
         <div className="lg:col-span-6 space-y-6">
           
           {/* Raw Message Card */}
-          <Card>
+          <Card className="glass-panel border-white/5">
             <CardHeader className="pb-3 pt-6 px-6">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider">Raw WhatsApp Inquiry</CardTitle>
+              <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">Raw WhatsApp Inquiry</CardTitle>
             </CardHeader>
             <CardContent className="px-6 pb-6">
-              <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200 font-mono text-sm text-zinc-850 whitespace-pre-wrap leading-relaxed">
+              <div className="p-4 rounded-xl bg-zinc-950/40 border border-border/80 font-mono text-sm text-zinc-100 whitespace-pre-wrap leading-relaxed">
                 {inquiry.raw_message}
               </div>
               {inquiry.metadata_json?.review_reason && (
-                <div className="mt-4 flex gap-2 p-3 bg-red-50/50 border border-red-200 rounded-xl text-xs text-red-750 font-medium">
+                <div className="mt-4 flex gap-2 p-3 bg-red-950/20 border border-red-500/30 rounded-xl text-xs text-red-400 font-medium">
                   <AlertTriangle size={16} className="shrink-0 text-red-500" />
                   <div>
-                    <span className="font-extrabold text-red-900">Review Reason:</span> {inquiry.metadata_json.review_reason}
+                    <span className="font-extrabold text-red-350">Review Reason:</span> {inquiry.metadata_json.review_reason}
                   </div>
                 </div>
               )}
@@ -451,11 +451,23 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* AI Extraction Specs Editor */}
-          <Card>
+          <Card className="glass-panel border-white/5">
             <CardHeader className="pb-3 pt-6 px-6">
-              <div className="flex justify-between items-center">
-                <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider">AI Structured specifications</CardTitle>
-                <span className="text-[10px] font-bold text-zinc-400">AI Confidence: {(inquiry.metadata_json?.extraction_confidence || 0.8) * 100}%</span>
+              <div className="flex flex-col gap-2">
+                <div className="flex justify-between items-center">
+                  <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">AI Structured specifications</CardTitle>
+                  <span className="text-[10px] font-black text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
+                    Confidence: {((inquiry.metadata_json?.extraction_confidence || 0.85) * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden border border-border/50">
+                  <motion.div 
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(inquiry.metadata_json?.extraction_confidence || 0.85) * 100}%` }}
+                    transition={{ duration: 0.8, ease: "easeOut" }}
+                    className="h-full bg-gradient-to-r from-orange-400 to-[#f97316]"
+                  />
+                </div>
               </div>
             </CardHeader>
 
@@ -463,15 +475,15 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
               {/* Status input */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1 flex flex-col justify-end">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-1">State status</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider mb-1">State status</label>
                   <Select
                     value={inquiryStatus}
                     onValueChange={setInquiryStatus}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger className="w-full glass-input">
                       <SelectValue placeholder="Select status" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className="bg-zinc-900 border-border text-foreground">
                       <SelectItem value="received">Received</SelectItem>
                       <SelectItem value="clarifying_specs">Clarifying Specs</SelectItem>
                       <SelectItem value="ready_to_route">Ready to Route</SelectItem>
@@ -488,31 +500,45 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Missing Fields (comma separated)</label>
+                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Missing Fields (comma separated)</label>
                   <Input
                     type="text"
                     value={missingFieldsInput}
                     onChange={(e) => setMissingFieldsInput(e.target.value)}
                     placeholder="e.g. thread_pitch, grade"
+                    className="glass-input h-9"
                   />
                 </div>
               </div>
 
-              {/* JSON Spec Editor */}
+              {/* JSON Spec Editor Code Terminal */}
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Specification specs (JSON)</label>
-                <textarea
-                  value={structuredJsonText}
-                  onChange={(e) => setStructuredJsonText(e.target.value)}
-                  rows={8}
-                  className="w-full p-3 rounded-lg border border-zinc-200 bg-white text-zinc-900 font-mono text-xs focus:border-[#f97316] focus-visible:ring-1 focus-visible:ring-[#f97316] focus:outline-none resize-y"
-                />
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Specification specs (JSON)</label>
+                <div className="rounded-lg overflow-hidden border border-zinc-800 shadow-md">
+                  {/* Terminal Header */}
+                  <div className="bg-zinc-900 px-4 py-2 flex items-center justify-between border-b border-zinc-850 select-none">
+                    <div className="flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-red-500" />
+                      <span className="w-2 h-2 rounded-full bg-yellow-500" />
+                      <span className="w-2 h-2 rounded-full bg-green-500" />
+                    </div>
+                    <span className="font-mono text-[9px] font-bold text-zinc-400">specifications.json</span>
+                    <span className="text-[8px] font-black text-[#f97316] uppercase tracking-wider">JSON Mode</span>
+                  </div>
+                  <textarea
+                    value={structuredJsonText}
+                    onChange={(e) => setStructuredJsonText(e.target.value)}
+                    rows={10}
+                    className="w-full p-4 bg-zinc-950 text-zinc-100 font-mono text-xs focus:outline-none resize-y border-0 leading-relaxed"
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end pt-2">
                 <Button
                   onClick={handleSaveFields}
                   disabled={submittingFields}
+                  variant="orange"
                 >
                   <Save size={14} />
                   <span>{submittingFields ? "Saving Fields..." : "Save Fields"}</span>
@@ -521,98 +547,116 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
             </CardContent>
           </Card>
 
-          {/* Conversation logs */}
-          <Card>
-            <CardHeader className="pb-3 pt-6 px-6">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider">Conversation History</CardTitle>
+          {/* Conversation History Terminal */}
+          <Card className="glass-panel border-white/5">
+            <CardHeader className="pb-3 pt-6 px-6 border-b border-border">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <MessageSquare className="text-[#f97316]" size={14} />
+                  WhatsApp Sourcing Thread
+                </CardTitle>
+                <Badge variant="outline" className="text-[9px] font-black uppercase tracking-wider border-border">
+                  {message_logs.length} Messages
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent className="px-6 pb-6">
-              <div className="space-y-3 max-h-[350px] overflow-y-auto pr-2">
+            <CardContent className="p-0">
+              <div className="p-6 space-y-4 max-h-[350px] overflow-y-auto bg-zinc-950/40 bg-dot-matrix bg-[size:16px_16px] opacity-95">
                 {message_logs.length === 0 ? (
-                  <p className="text-zinc-500 text-xs text-center py-6">No message logs logged for this inquiry.</p>
+                  <div className="flex flex-col items-center justify-center py-12 text-muted-foreground text-xs">
+                    <Inbox className="w-8 h-8 text-zinc-700 mb-2" />
+                    <span>No message logs logged for this inquiry.</span>
+                  </div>
                 ) : (
                   message_logs.map((log) => {
-                    const isIncoming = log.direction === "incoming"
+                    const isIncoming = log.direction === "incoming";
+                    
                     return (
                       <div 
                         key={log.id} 
-                        className={`flex flex-col max-w-[85%] rounded-2xl p-3.5 text-sm ${
+                        className={cn(
+                          "flex flex-col max-w-[80%] rounded-2xl px-4 py-3 text-xs shadow-sm relative group transition-all",
                           isIncoming 
-                            ? "bg-zinc-100 border border-zinc-200/60 text-zinc-850 self-start" 
-                            : "bg-orange-50 border border-orange-100 text-[#ea580c] self-end ml-auto"
-                        }`}
+                            ? "bg-zinc-900/60 border border-border text-foreground self-start rounded-tl-none mr-auto" 
+                            : "bg-zinc-800/60 border border-border text-foreground self-end rounded-tr-none ml-auto"
+                        )}
                       >
-                        <div className="flex justify-between items-center gap-4 text-[10px] text-zinc-400 mb-1.5 font-medium">
-                          <span className="uppercase tracking-wider font-extrabold">{log.role}</span>
-                          <span>{formatDate(log.created_at)}</span>
+                        <div className="flex justify-between items-center gap-6 text-[8px] mb-1.5 select-none opacity-60">
+                          <span className={cn("uppercase tracking-widest font-black", isIncoming ? "text-[#f97316]" : "text-zinc-400")}>
+                            {log.role}
+                          </span>
+                          <span className="font-mono">{formatDate(log.created_at)}</span>
                         </div>
                         <p className="leading-relaxed break-words whitespace-pre-wrap font-medium">{log.text}</p>
+                        
+                        {!isIncoming && (
+                          <div className="absolute -bottom-1 -right-1.5 bg-zinc-900 rounded-full p-0.5 border border-zinc-850 flex items-center justify-center">
+                            <Check size={8} className="text-[#f97316]" />
+                          </div>
+                        )}
                       </div>
-                    )
+                    );
                   })
                 )}
               </div>
             </CardContent>
           </Card>
-
-        </div>
-
-        {/* RIGHT COLUMN: Matching Suppliers list, Routing supplier triggers, quotes */}
+        </div>        {/* RIGHT COLUMN: Matching Suppliers list, Routing supplier triggers, quotes */}
         <div className="lg:col-span-6 space-y-6">
           
           {/* Quotes Received List */}
-          <Card>
+          <Card className="glass-panel border-white/5">
             <CardHeader className="pb-3 pt-6 px-6">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider">Quotes Received ({quotes.length})</CardTitle>
+              <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">Quotes Received ({quotes.length})</CardTitle>
             </CardHeader>
             <CardContent className="px-6 pb-6 space-y-4">
               {quotes.length === 0 ? (
-                <div className="p-8 text-center bg-zinc-50 border border-dashed border-zinc-200 rounded-xl text-zinc-400 text-sm">
-                  <Inbox className="w-8 h-8 text-zinc-300 mx-auto mb-2" />
+                <div className="p-8 text-center bg-zinc-950/40 border border-dashed border-border rounded-xl text-muted-foreground text-sm">
+                  <Inbox className="w-8 h-8 text-zinc-700 mx-auto mb-2" />
                   <span>No quotes received yet</span>
                 </div>
               ) : (
                 quotes.map((quote) => (
-                  <div key={quote.quote_id} className="p-4 rounded-xl border border-zinc-200 bg-zinc-50/50">
+                  <div key={quote.quote_id} className="p-4 rounded-xl border border-border bg-zinc-900/40">
                     <div className="flex justify-between items-start">
                       <div>
-                        <h4 className="font-extrabold text-zinc-900 text-sm">{quote.supplier_name}</h4>
-                        <p className="text-[10px] text-zinc-400 mt-0.5">{formatDate(quote.created_at)}</p>
+                        <h4 className="font-extrabold text-foreground text-sm">{quote.supplier_name}</h4>
+                        <p className="text-[10px] text-muted-foreground mt-0.5">{formatDate(quote.created_at)}</p>
                       </div>
                       <div className="text-right">
-                        <span className="text-lg font-extrabold text-zinc-900">
+                        <span className="text-lg font-extrabold text-foreground">
                           {quote.price !== null ? `₹${quote.price}` : "N/A"}
                         </span>
-                        <p className="text-[10px] text-zinc-500 mt-0.5 font-medium">per {quote.unit || "unit"}</p>
+                        <p className="text-[10px] text-muted-foreground mt-0.5 font-medium">per {quote.unit || "unit"}</p>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3 mt-3 text-xs bg-white p-2.5 rounded-lg border border-zinc-200">
+                    <div className="grid grid-cols-2 gap-3 mt-3 text-xs bg-zinc-950/40 p-2.5 rounded-lg border border-border">
                       <div>
-                        <span className="text-zinc-550 font-black uppercase tracking-wider text-[9px]">Availability</span>
-                        <p className="text-zinc-800 font-extrabold mt-0.5">{quote.availability || "Unknown"}</p>
+                        <span className="text-muted-foreground font-black uppercase tracking-wider text-[9px]">Availability</span>
+                        <p className="text-foreground font-extrabold mt-0.5">{quote.availability || "Unknown"}</p>
                       </div>
                       <div>
-                        <span className="text-zinc-550 font-black uppercase tracking-wider text-[9px]">Delivery Time</span>
-                        <p className="text-zinc-800 font-extrabold mt-0.5">{quote.delivery_time || "Unknown"}</p>
+                        <span className="text-muted-foreground font-black uppercase tracking-wider text-[9px]">Delivery Time</span>
+                        <p className="text-foreground font-extrabold mt-0.5">{quote.delivery_time || "Unknown"}</p>
                       </div>
                     </div>
 
                     {quote.notes && (
-                      <p className="text-xs text-zinc-650 mt-2 bg-white p-2 rounded border border-zinc-200 italic">
+                      <p className="text-xs text-muted-foreground mt-2 bg-zinc-950/60 p-2 rounded border border-border italic">
                         &ldquo;{quote.notes}&rdquo;
                       </p>
                     )}
 
                     {/* Clarification prompt indicator */}
                     {quote.parse_status === "needs_clarification" && (
-                      <div className="mt-2 text-[10px] font-black uppercase text-[#ea580c] flex items-center gap-1.5 p-1.5 bg-orange-50 border border-orange-200 rounded">
+                      <div className="mt-2 text-[10px] font-black uppercase text-primary flex items-center gap-1.5 p-1.5 bg-primary/10 border border-primary/20 rounded">
                         <AlertTriangle size={12} />
                         <span>Needs Clarification / Pending Reply</span>
                       </div>
                     )}
 
-                    <div className="flex justify-end gap-2 mt-3.5 border-t border-zinc-200 pt-3">
+                    <div className="flex justify-end gap-2 mt-3.5 border-t border-border pt-3">
                       <Button
                         variant="outline"
                         size="sm"
@@ -644,21 +688,29 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
           </Card>
 
           {/* Supplier Routing Panel */}
-          <Card>
-            <CardHeader className="pb-3 pt-6 px-6">
-              <CardTitle className="text-xs font-black text-zinc-500 uppercase tracking-wider">Route to Matching Suppliers</CardTitle>
+          <Card className="glass-panel border-white/5">
+            <CardHeader className="pb-3 pt-6 px-6 border-b border-border">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider flex items-center gap-1.5">
+                  <Users className="text-[#f97316]" size={14} />
+                  Match & Route Suppliers
+                </CardTitle>
+                <Badge variant="orange" className="text-[9px] font-black uppercase tracking-wider">
+                  {filteredSuppliers.length} Matches
+                </Badge>
+              </div>
             </CardHeader>
-            <CardContent className="px-6 pb-6">
+            <CardContent className="px-6 py-6">
               {/* Filter matching suppliers */}
-              <div className="space-y-3 mb-4">
+              <div className="space-y-3 mb-5">
                 <div className="relative">
-                  <Search size={14} className="absolute left-3 inset-y-0 my-auto text-zinc-400 z-10" />
+                  <Search size={14} className="absolute left-3 inset-y-0 my-auto text-muted-foreground z-10" />
                   <Input
                     type="text"
-                    placeholder="Search by name or product match..."
+                    placeholder="Quick search matching suppliers..."
                     value={supplierSearch}
                     onChange={(e) => setSupplierSearch(e.target.value)}
-                    className="pl-9"
+                    className="pl-9 glass-input"
                   />
                 </div>
 
@@ -668,22 +720,24 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                     placeholder="Category: e.g. fasteners"
                     value={supplierCategoryFilter}
                     onChange={(e) => setSupplierCategoryFilter(e.target.value)}
+                    className="glass-input h-9"
                   />
                   <Input
                     type="text"
-                    placeholder="Location filter"
+                    placeholder="Location served"
                     value={supplierLocationFilter}
                     onChange={(e) => setSupplierLocationFilter(e.target.value)}
+                    className="glass-input h-9"
                   />
                 </div>
               </div>
 
-              {/* List of suppliers */}
-              <div className="space-y-2 max-h-[250px] overflow-y-auto pr-2 border-b border-zinc-200 pb-4">
+              {/* List of matching suppliers (gorgeous cards) */}
+              <div className="space-y-2 max-h-[280px] overflow-y-auto pr-1 border-b border-border pb-5">
                 {loadingSuppliers ? (
-                  <div className="py-6 flex justify-center"><RefreshCw className="animate-spin text-[#f97316]" size={18} /></div>
+                  <div className="py-8 flex justify-center"><RefreshCw className="animate-spin text-primary" size={18} /></div>
                 ) : filteredSuppliers.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-zinc-500">No matching suppliers found.</div>
+                  <div className="py-8 text-center text-xs text-muted-foreground font-bold uppercase tracking-wider">No matching suppliers found.</div>
                 ) : (
                   filteredSuppliers.map((supp) => {
                     const alreadyRouted = routed_suppliers.find(r => r.supplier_id === supp.id)
@@ -693,31 +747,37 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                       <div 
                         key={supp.id} 
                         onClick={() => toggleSelectSupplier(supp.id)}
-                        className={`p-3 rounded-lg border cursor-pointer flex items-center justify-between transition-all ${
+                        className={cn(
+                          "p-3.5 rounded-xl border cursor-pointer flex items-center justify-between transition-all duration-200 hover-lift select-none",
                           isChecked 
-                            ? "border-orange-500/30 bg-orange-50/50" 
-                            : "border-zinc-200 bg-zinc-50/50 hover:bg-zinc-100/60"
-                        }`}
+                            ? "border-primary/50 bg-primary/10" 
+                            : "border-border bg-zinc-900/40 hover:bg-zinc-900/80"
+                        )}
                       >
                         <div className="flex items-center gap-3">
-                          <div className={`w-4 h-4 rounded border flex items-center justify-center transition-all ${
-                            isChecked ? "bg-[#f97316] border-[#f97316] text-white" : "border-zinc-300 bg-white"
-                          }`}>
-                            {isChecked && <Check size={10} />}
+                          <div className={cn(
+                            "w-4.5 h-4.5 rounded-md border flex items-center justify-center transition-all duration-150",
+                            isChecked ? "bg-primary border-primary text-white shadow-sm shadow-[#f97316]/30" : "border-border bg-zinc-950"
+                          )}>
+                            {isChecked && <Check size={11} className="stroke-[3]" />}
                           </div>
                           <div>
-                            <div className="font-extrabold text-zinc-900 text-xs">{supp.shop_name}</div>
-                            <div className="text-[10px] text-zinc-500 mt-0.5 font-medium">{supp.location} • Score: {supp.response_score}</div>
+                            <div className="font-extrabold text-foreground text-xs">{supp.shop_name}</div>
+                            <div className="text-[10px] text-muted-foreground mt-0.5 font-bold uppercase tracking-wider flex items-center gap-1.5">
+                              <span>{supp.location}</span>
+                              <span className="text-border">•</span>
+                              <span className="text-[#f97316]">Score: {supp.response_score}%</span>
+                            </div>
                           </div>
                         </div>
 
                         {alreadyRouted ? (
-                          <Badge variant="zinc">
+                          <Badge variant="outline" className="text-[8px] font-black uppercase tracking-widest border-border text-muted-foreground">
                             Routed ({alreadyRouted.status})
                           </Badge>
                         ) : (
-                          <Badge variant="orange">
-                            Match
+                          <Badge variant="orange" className="text-[8px] font-black uppercase tracking-widest">
+                            Available
                           </Badge>
                         )}
                       </div>
@@ -726,20 +786,22 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                 )}
               </div>
 
-              <div className="flex justify-between items-center mt-4">
-                <span className="text-xs text-zinc-555 font-black uppercase tracking-wider">{selectedSuppliers.length} suppliers selected</span>
+              <div className="flex justify-between items-center mt-5">
+                <span className="text-[10px] text-muted-foreground font-black uppercase tracking-wider bg-zinc-950/60 px-2.5 py-1 rounded-md border border-border">
+                  {selectedSuppliers.length} selected
+                </span>
                 <Button
                   onClick={handleRouteSelectedSuppliers}
                   disabled={routingSuppliers || selectedSuppliers.length === 0}
                   variant="orange"
+                  className="shadow-sm shadow-[#f97316]/20 font-black uppercase text-[10px] tracking-wider"
                 >
-                  <Play size={12} />
+                  <Play size={11} className="fill-current" />
                   <span>Route selected</span>
                 </Button>
               </div>
             </CardContent>
           </Card>
-
         </div>
       </div>
 
@@ -760,10 +822,10 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
 
       {/* Quote Edit specs Dialog */}
       <Dialog open={!!editingQuote} onOpenChange={(open) => { if (!open) setEditingQuote(null) }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg bg-zinc-950 border-border text-foreground">
           <DialogHeader>
-            <DialogTitle>Edit Quote Specs — {editingQuote?.supplier_name}</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-foreground">Edit Quote Specs — {editingQuote?.supplier_name}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
               Modify pricing, availability, and delivery specifications for this quote.
             </DialogDescription>
           </DialogHeader>
@@ -771,25 +833,26 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
             
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Price (INR)</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Price (INR)</label>
                 <Input
                   type="text"
                   value={quotePrice}
                   onChange={(e) => setQuotePrice(e.target.value)}
                   required
+                  className="glass-input h-9"
                 />
               </div>
 
               <div className="space-y-1 flex flex-col justify-end">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider mb-1">Parse status</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider mb-1">Parse status</label>
                 <Select
                   value={quoteParseStatus}
                   onValueChange={setQuoteParseStatus}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger className="w-full glass-input">
                     <SelectValue placeholder="Select status" />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="bg-zinc-900 border-border text-foreground">
                     <SelectItem value="valid">Valid Quote</SelectItem>
                     <SelectItem value="invalid">Invalid Quote</SelectItem>
                     <SelectItem value="needs_clarification">Needs Clarification</SelectItem>
@@ -800,33 +863,35 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Availability</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Availability</label>
                 <Input
                   type="text"
                   value={quoteAvailability}
                   onChange={(e) => setQuoteAvailability(e.target.value)}
                   placeholder="e.g. Ready stock, 2 days"
+                  className="glass-input h-9"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Delivery time</label>
+                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Delivery time</label>
                 <Input
                   type="text"
                   value={quoteDeliveryTime}
                   onChange={(e) => setQuoteDeliveryTime(e.target.value)}
                   placeholder="e.g. 24 hours, Next day"
+                  className="glass-input h-9"
                 />
               </div>
             </div>
 
             <div className="space-y-1">
-              <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Quote Notes</label>
+              <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Quote Notes</label>
               <textarea
                 value={quoteNotes}
                 onChange={(e) => setQuoteNotes(e.target.value)}
                 rows={3}
-                className="w-full p-3 rounded-lg border border-zinc-200 bg-white text-zinc-900 text-xs focus:border-[#f97316] focus-visible:ring-1 focus-visible:ring-[#f97316] focus:outline-none"
+                className="w-full p-3 rounded-lg glass-input text-xs focus:outline-none"
               />
             </div>
 
@@ -851,22 +916,22 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
 
       {/* Clarification prompt Dialog */}
       <Dialog open={!!clarifyingQuote} onOpenChange={(open) => { if (!open) setClarifyingQuote(null) }}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg bg-zinc-950 border-border text-foreground">
           <DialogHeader>
-            <DialogTitle>Request Clarification — {clarifyingQuote?.supplier_name}</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="text-foreground">Request Clarification — {clarifyingQuote?.supplier_name}</DialogTitle>
+            <DialogDescription className="text-muted-foreground">
               Write a message to request specifications clarification from the supplier on WhatsApp.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSendClarification} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <label className="text-[9px] font-black text-zinc-500 uppercase tracking-wider">Clarification Message (WhatsApp Outbound)</label>
+              <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Clarification Message (WhatsApp Outbound)</label>
               <textarea
                 value={clarificationMessage}
                 onChange={(e) => setClarificationMessage(e.target.value)}
                 placeholder="e.g. Please clarify what grade is in stock, or confirm price including GST."
                 rows={4}
-                className="w-full p-3 rounded-lg border border-zinc-200 bg-white text-zinc-900 text-xs focus:border-[#f97316] focus-visible:ring-1 focus-visible:ring-[#f97316] focus:outline-none"
+                className="w-full p-3 rounded-lg glass-input text-xs focus:outline-none"
                 required
               />
             </div>
