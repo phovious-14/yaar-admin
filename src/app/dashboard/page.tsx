@@ -58,6 +58,34 @@ export default function DashboardPage() {
   // Network Interaction State
   const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null)
 
+  // System Settings State
+  const [creditSystemEnabled, setCreditSystemEnabled] = useState<boolean | null>(null)
+  const [togglingCredit, setTogglingCredit] = useState(false)
+
+  const fetchCreditSystemSetting = async () => {
+    try {
+      const res = await api.getCreditSystemSetting()
+      setCreditSystemEnabled(res.enabled)
+    } catch (err: any) {
+      console.error("Failed to fetch credit system setting", err)
+    }
+  }
+
+  const handleToggleCreditSystem = async () => {
+    if (creditSystemEnabled === null) return
+    try {
+      setTogglingCredit(true)
+      const targetState = !creditSystemEnabled
+      const res = await api.updateCreditSystemSetting(targetState)
+      setCreditSystemEnabled(res.enabled)
+      toast.success(`Supplier credit system has been ${res.enabled ? "enabled" : "disabled"}`)
+    } catch (err: any) {
+      toast.error(err.message || "Failed to update credit system toggle")
+    } finally {
+      setTogglingCredit(false)
+    }
+  }
+
   const fetchMetrics = async (showToast = false) => {
     try {
       if (showToast) setRefreshing(true)
@@ -74,7 +102,11 @@ export default function DashboardPage() {
 
   useEffect(() => {
     fetchMetrics()
-    const interval = setInterval(() => fetchMetrics(false), 30000)
+    fetchCreditSystemSetting()
+    const interval = setInterval(() => {
+      fetchMetrics(false)
+      fetchCreditSystemSetting()
+    }, 30000)
     return () => clearInterval(interval)
   }, [])
 
@@ -648,6 +680,44 @@ export default function DashboardPage() {
                 )}
 
               </AnimatePresence>
+            </CardContent>
+          </Card>
+
+          {/* System Settings & Configuration */}
+          <Card className="glass-panel border-white/5 overflow-hidden shadow-md mt-6">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-foreground font-black text-sm uppercase tracking-wider flex items-center gap-2">
+                <Database className="text-primary" size={16} />
+                System Configurations
+              </CardTitle>
+              <CardDescription>Manage core pipeline billing gates and dynamic business rules.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-4 bg-zinc-50 border border-zinc-200 rounded-xl gap-4">
+                <div className="space-y-1">
+                  <div className="text-xs font-black text-zinc-900 uppercase tracking-wider flex items-center gap-2">
+                    Supplier Credit Billing
+                    {creditSystemEnabled !== null && (
+                      <Badge variant={creditSystemEnabled ? "orange" : "outline"} className="text-[9px] font-black uppercase px-2 py-0.5">
+                        {creditSystemEnabled ? "Active Gate" : "Bypassed"}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-zinc-500 leading-relaxed max-w-xl">
+                    When active, suppliers must have a sufficient credit balance to submit quotes, and quotes confirmed by buyers deduct credits based on the order value tier (1, 2, or 4 credits). When disabled, checks and deductions are completely bypassed.
+                  </p>
+                </div>
+                <div className="shrink-0">
+                  <Button
+                    onClick={handleToggleCreditSystem}
+                    disabled={creditSystemEnabled === null || togglingCredit}
+                    variant={creditSystemEnabled ? "orange" : "outline"}
+                    className="cursor-pointer font-bold uppercase tracking-wider text-xs px-5 h-9"
+                  >
+                    {togglingCredit ? "Updating..." : (creditSystemEnabled ? "Disable" : "Enable")}
+                  </Button>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>

@@ -406,4 +406,16 @@ export const api = {
   async getHumanReview(): Promise<HumanReviewInquiry[]> {
     return apiRequest<HumanReviewInquiry[]>("/admin/api/human-review");
   },
+
+  // Settings
+  async getCreditSystemSetting(): Promise<{ enabled: boolean }> {
+    return apiRequest<{ enabled: boolean }>("/admin/api/settings/credit-system");
+  },
+
+  async updateCreditSystemSetting(enabled: boolean): Promise<{ status: string; enabled: boolean }> {
+    return apiRequest<{ status: string; enabled: boolean }>("/admin/api/settings/credit-system", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    });
+  },
 }
