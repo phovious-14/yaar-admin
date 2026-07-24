@@ -201,6 +201,31 @@ export interface DashboardMetrics {
   total_buyers: number
 }
 
+export interface CreditTransaction {
+  id: string
+  supplier_id: string
+  shop_name: string
+  phone: string
+  transaction_type: "purchase" | "deduction" | "refund" | "admin_adjustment"
+  amount: number
+  balance_after: number
+  description: string
+  metadata: Record<string, any> | null
+  created_at: string
+  inquiry: {
+    id: string
+    short_code: string
+    product_name: string
+  } | null
+}
+
+export interface CreditStats {
+  total_purchased: number
+  total_revenue: number
+  total_spent: number
+  total_outstanding_balance: number
+}
+
 // Global fetch wrapper with credentials automatically included
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const absoluteUrl = path.startsWith("/") ? path : `/${path}`;
@@ -417,5 +442,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ enabled }),
     });
+  },
+
+  // Credits Analytics
+  async getCreditTransactions(): Promise<CreditTransaction[]> {
+    return apiRequest<CreditTransaction[]>("/admin/api/credits/transactions");
+  },
+
+  async getCreditStats(): Promise<CreditStats> {
+    return apiRequest<CreditStats>("/admin/api/credits/stats");
   },
 }

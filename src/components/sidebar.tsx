@@ -13,7 +13,9 @@ import {
   ShieldAlert, 
   LogOut,
   ClipboardList,
-  MoreHorizontal
+  MoreHorizontal,
+  Coins,
+  GitBranch
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -36,6 +38,7 @@ export default function Sidebar() {
   const [isOpen, setIsOpen] = useState(true)
   const [counts, setCounts] = useState({ review: 0, pendingSuppliers: 0 })
   const [userName, setUserName] = useState("Admin Operation")
+  const [environment, setEnvironment] = useState<"production" | "staging">("production")
 
   // Load counts for notification badges
   useEffect(() => {
@@ -56,6 +59,23 @@ export default function Sidebar() {
     const interval = setInterval(loadCounts, 15000) // update every 15s
     return () => clearInterval(interval)
   }, [pathname])
+
+  useEffect(() => {
+    fetch("/api/admin-environment")
+      .then((response) => response.json())
+      .then((data) => setEnvironment(data.environment === "staging" ? "staging" : "production"))
+      .catch(() => setEnvironment("production"))
+  }, [])
+
+  const switchEnvironment = async () => {
+    const nextEnvironment = environment === "production" ? "staging" : "production"
+    await fetch("/api/admin-environment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ environment: nextEnvironment }),
+    })
+    window.location.reload()
+  }
 
   // Exclude login page from rendering sidebar
   if (pathname === "/login") return null
@@ -79,6 +99,7 @@ export default function Sidebar() {
       badge: counts.review > 0 ? counts.review : undefined,
       badgeColor: "bg-red-500 text-white animate-pulse"
     },
+    { name: "Credit System", href: "/credits", icon: Coins },
   ]
 
   const handleLogout = async () => {
@@ -192,6 +213,22 @@ export default function Sidebar() {
         {/* User Status & Logout */}
         <div className="p-4 space-y-4">
           <Separator className="bg-white/5" />
+
+          {isOpen && (
+            <Button
+              onClick={switchEnvironment}
+              variant="outline"
+              size="sm"
+              className={cn(
+                "w-full justify-between border-white/10",
+                environment === "staging" ? "text-amber-300 hover:text-amber-200" : "text-emerald-300 hover:text-emerald-200"
+              )}
+              title="Switch backend environment"
+            >
+              <span className="flex items-center gap-2"><GitBranch size={13} /> {environment === "staging" ? "STAGING" : "PRODUCTION"}</span>
+              <span className="text-[9px] text-zinc-500">SWITCH</span>
+            </Button>
+          )}
           
           {isOpen && (
             <div className="px-2">
@@ -262,7 +299,15 @@ export default function Sidebar() {
               <MessageSquare size={14} />
               <span>Message Logs</span>
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/credits")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
+              <Coins size={14} />
+              <span>Credit System</span>
+            </DropdownMenuItem>
             <DropdownMenuSeparator className="bg-white/5" />
+            <DropdownMenuItem onClick={switchEnvironment} className="text-amber-300 focus:bg-amber-500/20 focus:text-amber-200 gap-2">
+              <GitBranch size={14} />
+              <span>Switch to {environment === "production" ? "Staging" : "Production"}</span>
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={handleLogout} className="text-red-400 focus:bg-red-500/20 focus:text-red-400 gap-2">
               <LogOut size={14} />
               <span>Logout</span>

@@ -1,0 +1,44 @@
+substitutions:
+  _REGION: asia-south1
+  _REPOSITORY: yaar
+  _ENV: staging
+  _SERVICE: yaar-admin
+  _STAGING_BACKEND_URL: https://REPLACE_WITH_STAGING_BACKEND_URL
+  _PRODUCTION_BACKEND_URL: https://REPLACE_WITH_PRODUCTION_BACKEND_URL
+
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_SERVICE}:latest
+      - --build-arg
+      - NEXT_PUBLIC_APP_ENV=${_ENV}
+      - --build-arg
+      - NEXT_PUBLIC_API_URL=${_PRODUCTION_BACKEND_URL}
+      - .
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_SERVICE}:latest
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk:slim
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_SERVICE}:latest
+      - --region=${_REGION}
+      - --platform=managed
+      - --allow-unauthenticated
+      - --min-instances=0
+      - --max-instances=2
+      - --cpu=1
+      - --memory=512Mi
+      - --set-env-vars=NEXT_PUBLIC_APP_ENV=${_ENV},BACKEND_STAGING_URL=${_STAGING_BACKEND_URL},BACKEND_PRODUCTION_URL=${_PRODUCTION_BACKEND_URL}
+
+images:
+  - ${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_SERVICE}:latest
+
+options:
+  logging: CLOUD_LOGGING_ONLY
