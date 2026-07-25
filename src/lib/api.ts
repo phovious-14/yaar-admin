@@ -227,12 +227,26 @@ export interface CreditStats {
 }
 
 // Global fetch wrapper with credentials automatically included
+function getCookie(name: string): string | undefined {
+  if (typeof document === "undefined") return undefined;
+  const prefix = `${encodeURIComponent(name)}=`;
+  return document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(prefix))
+    ?.slice(prefix.length);
+}
+
 async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const absoluteUrl = path.startsWith("/") ? path : `/${path}`;
+  const method = (options.method ?? "GET").toUpperCase();
+  const csrfToken = !["GET", "HEAD", "OPTIONS"].includes(method)
+    ? getCookie("admin_csrf")
+    : undefined;
   const response = await fetch(absoluteUrl, {
     ...options,
     headers: {
       "Content-Type": "application/json",
+      ...(csrfToken ? { "X-CSRF-Token": decodeURIComponent(csrfToken) } : {}),
       ...options.headers,
     },
     credentials: "include", // Essential to send admin_session cookie

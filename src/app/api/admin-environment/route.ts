@@ -25,5 +25,16 @@ export async function POST(request: NextRequest) {
     path: "/",
     maxAge: 60 * 60 * 24 * 30,
   })
+  for (const name of ["admin_session", "admin_csrf"]) {
+    response.cookies.set({
+      name,
+      value: "",
+      httpOnly: name === "admin_session",
+      sameSite: "strict",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 0,
+    })
+  }
   return response
 }

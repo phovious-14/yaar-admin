@@ -74,7 +74,7 @@ export default function Sidebar() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ environment: nextEnvironment }),
     })
-    window.location.reload()
+    window.location.href = "/login"
   }
 
   // Exclude login page from rendering sidebar
