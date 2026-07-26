@@ -3,8 +3,8 @@ substitutions:
   _REPOSITORY: yaar
   _ENV: staging
   _SERVICE: yaar-admin
-  _STAGING_BACKEND_URL: https://REPLACE_WITH_STAGING_BACKEND_URL
-  _PRODUCTION_BACKEND_URL: https://REPLACE_WITH_PRODUCTION_BACKEND_URL
+  _STAGING_BACKEND_URL: https://yaar-backend-staging-1760994582.asia-south1.run.app
+  _PRODUCTION_BACKEND_URL: https://yaar-backend-1760994582.asia-south1.run.app
 
 steps:
   - name: gcr.io/cloud-builders/docker
