@@ -19,7 +19,6 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 
-import PageTransition from "@/components/page-transition"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -312,7 +311,7 @@ export default function EmailCampaignsPage() {
 
   if (environment === "staging") {
     return (
-      <PageTransition>
+      <div className="w-full flex-1 flex flex-col">
         <div className="mx-auto max-w-3xl py-20">
           <ShieldCheck className="h-9 w-9 text-amber-400" />
           <h1 className="mt-5 text-2xl font-black uppercase">Production-only operation</h1>
@@ -320,12 +319,12 @@ export default function EmailCampaignsPage() {
             Switch the admin environment to production to design, test, or launch waitlist email.
           </p>
         </div>
-      </PageTransition>
+      </div>
     )
   }
 
   return (
-    <PageTransition>
+    <div className="w-full flex-1 flex flex-col">
       <header className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <div className="flex items-center gap-2">
@@ -585,7 +584,7 @@ export default function EmailCampaignsPage() {
           </div>
         </section>
       )}
-    </PageTransition>
+    </div>
   )
 }
 
