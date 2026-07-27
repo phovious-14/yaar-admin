@@ -247,6 +247,9 @@ export interface EmailCampaign {
   body_text: string
   cta_label: string | null
   cta_url: string | null
+  design_json: Record<string, unknown> | null
+  html_body: string | null
+  plain_text: string | null
   status: string
   recipient_count: number
   status_counts: Record<string, number>
@@ -516,9 +519,28 @@ export const api = {
     body_text: string
     cta_label?: string
     cta_url?: string
+    design_json?: Record<string, unknown>
+    html_body?: string
+    plain_text?: string
   }): Promise<EmailCampaign> {
     return apiRequest<EmailCampaign>("/admin/api/email/campaigns", {
       method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async updateEmailCampaign(id: string, payload: {
+    name: string
+    subject: string
+    preview_text?: string
+    headline: string
+    body_text: string
+    design_json?: Record<string, unknown>
+    html_body?: string
+    plain_text?: string
+  }): Promise<EmailCampaign> {
+    return apiRequest<EmailCampaign>(`/admin/api/email/campaigns/${id}`, {
+      method: "PUT",
       body: JSON.stringify(payload),
     })
   },

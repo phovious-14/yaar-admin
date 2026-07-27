@@ -1,10 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import type { JSONTemplate, UnlayerEditor, UnlayerEmbed } from "@unlayer/types"
 import {
   CheckCircle2,
+  Eye,
+  History,
+  LayoutTemplate,
   Mail,
+  Plus,
   RefreshCw,
+  Save,
   Search,
   Send,
   ShieldCheck,
@@ -16,7 +22,6 @@ import { toast } from "sonner"
 import PageTransition from "@/components/page-transition"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
   Table,
@@ -26,30 +31,56 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { api, EmailCampaign, WaitlistContact } from "@/lib/api"
+import { api, type EmailCampaign, type WaitlistContact } from "@/lib/api"
 
-const emptyDraft = {
-  name: "",
-  subject: "",
-  preview_text: "",
-  headline: "",
-  body_text: "",
-  cta_label: "",
-  cta_url: "",
+type View = "design" | "audience" | "history"
+type BuilderExport = { design: Record<string, unknown>; html: string }
+
+const emptyMeta = { name: "", subject: "", preview_text: "" }
+let unlayerLoader: Promise<void> | null = null
+
+declare global {
+  interface Window {
+    unlayer?: UnlayerEmbed
+  }
+}
+
+function loadUnlayer(): Promise<void> {
+  if (window.unlayer) return Promise.resolve()
+  if (unlayerLoader) return unlayerLoader
+  unlayerLoader = new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>("script[data-yaar-unlayer]")
+    const script = existing ?? document.createElement("script")
+    const loaded = () => resolve()
+    const failed = () => reject(new Error("Could not load the visual email builder"))
+    script.addEventListener("load", loaded, { once: true })
+    script.addEventListener("error", failed, { once: true })
+    if (!existing) {
+      script.src = "https://editor.unlayer.com/embed.js?2"
+      script.async = true
+      script.dataset.yaarUnlayer = "true"
+      document.head.appendChild(script)
+    }
+  })
+  return unlayerLoader
 }
 
 export default function EmailCampaignsPage() {
+  const editorRef = useRef<UnlayerEditor<"email"> | null>(null)
   const [environment, setEnvironment] = useState<"production" | "staging" | null>(null)
   const [contacts, setContacts] = useState<WaitlistContact[]>([])
   const [campaigns, setCampaigns] = useState<EmailCampaign[]>([])
+  const [activeCampaign, setActiveCampaign] = useState<EmailCampaign | null>(null)
+  const [meta, setMeta] = useState(emptyMeta)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [search, setSearch] = useState("")
+  const [view, setView] = useState<View>("design")
+  const [editorReady, setEditorReady] = useState(false)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
-  const [draft, setDraft] = useState(emptyDraft)
-  const [activeCampaign, setActiveCampaign] = useState<EmailCampaign | null>(null)
   const [testEmail, setTestEmail] = useState("")
   const [sendConfirmation, setSendConfirmation] = useState("")
+  const handleEditorReady = useCallback(() => setEditorReady(true), [])
 
   const loadData = useCallback(async () => {
     setLoading(true)
@@ -77,6 +108,44 @@ export default function EmailCampaignsPage() {
     return () => window.clearTimeout(timer)
   }, [loadData])
 
+  useEffect(() => {
+    let cancelled = false
+    void loadUnlayer()
+      .then(() => {
+        if (cancelled || !window.unlayer) return
+        const editor = window.unlayer.createEditor({
+          id: "yaar-email-builder",
+          displayMode: "email",
+          appearance: { theme: "modern_dark" },
+          mergeTags: {
+            first_name: { name: "First name", value: "{{first_name}}" },
+            email: { name: "Email", value: "{{email}}" },
+          },
+        })
+        editorRef.current = editor
+        editor.addEventListener("editor:ready", handleEditorReady)
+      })
+      .catch((error) => {
+        toast.error(error instanceof Error ? error.message : "Email builder failed to load")
+      })
+    return () => {
+      cancelled = true
+      editorRef.current?.destroy()
+      editorRef.current = null
+    }
+  }, [handleEditorReady])
+
+  useEffect(() => {
+    if (!editorReady) return
+    if (activeCampaign?.design_json) {
+      editorRef.current?.loadDesign(
+        activeCampaign.design_json as JSONTemplate<"email">,
+      )
+    } else {
+      editorRef.current?.loadBlank()
+    }
+  }, [activeCampaign, editorReady])
+
   const eligibleContacts = useMemo(
     () =>
       contacts.filter(
@@ -95,45 +164,83 @@ export default function EmailCampaignsPage() {
   const allVisibleSelected =
     eligibleContacts.length > 0 && eligibleContacts.every((contact) => selected.has(contact.id))
 
-  function toggleAllVisible() {
-    setSelected((current) => {
-      const next = new Set(current)
-      if (allVisibleSelected) {
-        eligibleContacts.forEach((contact) => next.delete(contact.id))
-      } else {
-        eligibleContacts.forEach((contact) => next.add(contact.id))
+  function exportBuilder(): Promise<BuilderExport> {
+    return new Promise((resolve, reject) => {
+      const editor = editorRef.current
+      if (!editor) {
+        reject(new Error("Email builder is still loading"))
+        return
       }
-      return next
+      editor.exportHtml(
+        ({ design, html }) => resolve({ design: design as Record<string, unknown>, html }),
+        { cleanup: true, inlineStyles: true, minify: true },
+      )
     })
   }
 
-  async function createDraft() {
-    if (!draft.name || !draft.subject || !draft.headline || !draft.body_text) {
-      toast.error("Campaign name, subject, headline and message are required")
-      return
+  async function persistDraft(): Promise<EmailCampaign> {
+    if (!meta.name.trim() || !meta.subject.trim()) {
+      throw new Error("Campaign name and subject are required")
     }
+    const exported = await exportBuilder()
+    const payload = {
+      name: meta.name.trim(),
+      subject: meta.subject.trim(),
+      preview_text: meta.preview_text.trim() || undefined,
+      headline: meta.subject.trim(),
+      body_text: "This campaign contains a visual HTML email.",
+      design_json: exported.design,
+      html_body: exported.html,
+    }
+    const campaign = activeCampaign
+      ? await api.updateEmailCampaign(activeCampaign.id, payload)
+      : await api.createEmailCampaign(payload)
+    setActiveCampaign(campaign)
+    setCampaigns((items) => {
+      const exists = items.some((item) => item.id === campaign.id)
+      return exists
+        ? items.map((item) => (item.id === campaign.id ? campaign : item))
+        : [campaign, ...items]
+    })
+    return campaign
+  }
+
+  async function saveDraft() {
     setBusy(true)
     try {
-      const campaign = await api.createEmailCampaign(draft)
-      setActiveCampaign(campaign)
-      setCampaigns((items) => [campaign, ...items])
-      toast.success("Campaign draft created")
+      await persistDraft()
+      toast.success("Visual email draft saved")
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not create campaign")
+      toast.error(error instanceof Error ? error.message : "Could not save draft")
     } finally {
       setBusy(false)
     }
   }
 
+  async function previewEmail() {
+    const previewWindow = window.open("", "_blank")
+    try {
+      const { html } = await exportBuilder()
+      if (!previewWindow) throw new Error("Allow popups to preview this email")
+      previewWindow.document.open()
+      previewWindow.document.write(html)
+      previewWindow.document.close()
+    } catch (error) {
+      previewWindow?.close()
+      toast.error(error instanceof Error ? error.message : "Could not preview email")
+    }
+  }
+
   async function sendTest() {
-    if (!activeCampaign || !testEmail) return
+    if (!testEmail) return
     setBusy(true)
     try {
-      await api.testEmailCampaign(activeCampaign.id, testEmail)
-      const updated = { ...activeCampaign, test_sent_at: new Date().toISOString() }
+      const campaign = await persistDraft()
+      await api.testEmailCampaign(campaign.id, testEmail)
+      const updated = { ...campaign, test_sent_at: new Date().toISOString() }
       setActiveCampaign(updated)
       setCampaigns((items) =>
-        items.map((campaign) => (campaign.id === updated.id ? updated : campaign)),
+        items.map((item) => (item.id === updated.id ? updated : item)),
       )
       toast.success(`Test email sent to ${testEmail}`)
     } catch (error) {
@@ -151,8 +258,7 @@ export default function EmailCampaignsPage() {
       toast.success(`Campaign queued for ${result.recipient_count} recipients`)
       setSelected(new Set())
       setSendConfirmation("")
-      setActiveCampaign(null)
-      setDraft(emptyDraft)
+      startNew()
       await loadData()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Campaign launch failed")
@@ -173,16 +279,34 @@ export default function EmailCampaignsPage() {
     }
   }
 
+  function startNew() {
+    setActiveCampaign(null)
+    setMeta(emptyMeta)
+    setSendConfirmation("")
+    editorRef.current?.loadBlank()
+    setView("design")
+  }
+
   function openCampaign(campaign: EmailCampaign) {
+    if (campaign.status !== "draft") return
     setActiveCampaign(campaign)
-    setDraft({
+    setMeta({
       name: campaign.name,
       subject: campaign.subject,
       preview_text: campaign.preview_text ?? "",
-      headline: campaign.headline,
-      body_text: campaign.body_text,
-      cta_label: campaign.cta_label ?? "",
-      cta_url: campaign.cta_url ?? "",
+    })
+    setView("design")
+  }
+
+  function toggleAllVisible() {
+    setSelected((current) => {
+      const next = new Set(current)
+      if (allVisibleSelected) {
+        eligibleContacts.forEach((contact) => next.delete(contact.id))
+      } else {
+        eligibleContacts.forEach((contact) => next.add(contact.id))
+      }
+      return next
     })
   }
 
@@ -191,12 +315,9 @@ export default function EmailCampaignsPage() {
       <PageTransition>
         <div className="mx-auto max-w-3xl py-20">
           <ShieldCheck className="h-9 w-9 text-amber-400" />
-          <h1 className="mt-5 text-2xl font-black uppercase tracking-wider">
-            Production-only operation
-          </h1>
-          <p className="mt-3 max-w-xl text-sm leading-6 text-muted-foreground">
-            Waitlist campaigns are disabled in staging. Switch the admin environment to
-            production before viewing contacts, testing templates, or launching email.
+          <h1 className="mt-5 text-2xl font-black uppercase">Production-only operation</h1>
+          <p className="mt-3 text-sm leading-6 text-muted-foreground">
+            Switch the admin environment to production to design, test, or launch waitlist email.
           </p>
         </div>
       </PageTransition>
@@ -205,280 +326,296 @@ export default function EmailCampaignsPage() {
 
   return (
     <PageTransition>
-      <header className="mb-7 flex flex-col justify-between gap-4 md:flex-row md:items-center">
+      <header className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
         <div>
           <div className="flex items-center gap-2">
-            <Mail className="h-5 w-5 text-orange-400" />
-            <h1 className="text-2xl font-black uppercase tracking-wider">Email Campaigns</h1>
+            <LayoutTemplate className="h-5 w-5 text-orange-400" />
+            <h1 className="text-2xl font-black uppercase">Email Builder</h1>
             <Badge variant="orange">Production</Badge>
           </div>
-          <p className="mt-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-            Notify consented early-access contacts with audited, unsubscribe-safe delivery
+          <p className="mt-2 text-xs font-bold uppercase text-muted-foreground">
+            Design, test, select recipients, and launch from one audited workspace
           </p>
         </div>
-        <Button variant="outline" onClick={loadData} disabled={loading}>
-          <RefreshCw className={loading ? "animate-spin" : ""} size={14} />
-          Refresh
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" onClick={startNew} title="Start a new email">
+            <Plus size={14} /> New
+          </Button>
+          <Button variant="outline" onClick={previewEmail} disabled={!editorReady} title="Preview email">
+            <Eye size={14} /> Preview
+          </Button>
+          <Button onClick={saveDraft} disabled={busy || !editorReady}>
+            <Save size={14} /> Save draft
+          </Button>
+        </div>
       </header>
 
-      <div className="mb-7 grid gap-4 md:grid-cols-3">
-        <Metric label="Waitlist contacts" value={contacts.length} icon={Users} />
-        <Metric label="Eligible for email" value={contacts.filter((item) => item.email_status === "active" && item.email_consent).length} icon={CheckCircle2} />
-        <Metric label="Campaigns" value={campaigns.length} icon={Mail} />
-      </div>
+      <nav className="mb-5 flex w-fit border border-white/10 bg-zinc-950 p-1">
+        <ViewButton active={view === "design"} onClick={() => setView("design")} icon={LayoutTemplate}>
+          Design
+        </ViewButton>
+        <ViewButton active={view === "audience"} onClick={() => setView("audience")} icon={Users}>
+          Audience &amp; send
+        </ViewButton>
+        <ViewButton active={view === "history"} onClick={() => setView("history")} icon={History}>
+          History
+        </ViewButton>
+      </nav>
 
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(360px,.75fr)]">
-        <section className="min-w-0">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-sm font-black uppercase tracking-wider">Audience</h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {selected.size} selected from {eligibleContacts.length} visible eligible contacts
-              </p>
-            </div>
-            <div className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-zinc-500" />
+      {view === "design" && (
+        <section>
+          <div className="mb-4 grid gap-3 lg:grid-cols-3">
+            <Field label="Internal campaign name">
               <Input
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search name, email or city"
-                className="pl-9"
+                value={meta.name}
+                onChange={(event) => setMeta({ ...meta, name: event.target.value })}
+                placeholder="July early access"
               />
+            </Field>
+            <Field label="Email subject">
+              <Input
+                value={meta.subject}
+                onChange={(event) => setMeta({ ...meta, subject: event.target.value })}
+                placeholder="Your Yaar access is ready"
+              />
+            </Field>
+            <Field label="Inbox preview text">
+              <Input
+                value={meta.preview_text}
+                onChange={(event) => setMeta({ ...meta, preview_text: event.target.value })}
+                placeholder="A short line shown beside the subject"
+              />
+            </Field>
+          </div>
+
+          <div className="h-[680px] min-h-[560px] overflow-auto border border-white/10 bg-white">
+            <div id="yaar-email-builder" className="h-full min-w-[1000px]" />
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            The unsubscribe footer is added by the server to every exported email.
+          </p>
+        </section>
+      )}
+
+      {view === "audience" && (
+        <section className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0">
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-black uppercase">Eligible waitlist audience</h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {selected.size} selected from {eligibleContacts.length} visible contacts
+                </p>
+              </div>
+              <div className="relative w-full sm:w-72">
+                <Search className="absolute left-3 top-3 h-4 w-4 text-zinc-500" />
+                <Input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Search contacts"
+                  className="pl-9"
+                />
+              </div>
+            </div>
+            <div className="overflow-hidden border border-white/10">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10">
+                      <input
+                        type="checkbox"
+                        checked={allVisibleSelected}
+                        onChange={toggleAllVisible}
+                        aria-label="Select all visible contacts"
+                        className="h-4 w-4 accent-orange-500"
+                      />
+                    </TableHead>
+                    <TableHead>Contact</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Joined</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {eligibleContacts.map((contact) => (
+                    <TableRow key={contact.id}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={selected.has(contact.id)}
+                          onChange={() =>
+                            setSelected((current) => {
+                              const next = new Set(current)
+                              if (next.has(contact.id)) next.delete(contact.id)
+                              else next.add(contact.id)
+                              return next
+                            })
+                          }
+                          aria-label={`Select ${contact.email}`}
+                          className="h-4 w-4 accent-orange-500"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-semibold">{contact.name || "Unnamed"}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground">{contact.email}</div>
+                      </TableCell>
+                      <TableCell className="capitalize">{contact.role}</TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {new Date(contact.created_at).toLocaleDateString("en-IN")}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                  {!loading && eligibleContacts.length === 0 && (
+                    <TableRow>
+                      <TableCell colSpan={4} className="py-10 text-center text-muted-foreground">
+                        No eligible contacts match this view.
+                      </TableCell>
+                    </TableRow>
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </div>
 
-          <Card className="overflow-hidden border-white/5">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-10">
-                    <input
-                      type="checkbox"
-                      checked={allVisibleSelected}
-                      onChange={toggleAllVisible}
-                      aria-label="Select all visible contacts"
-                      className="h-4 w-4 accent-orange-500"
-                    />
-                  </TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Joined</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {eligibleContacts.map((contact) => (
-                  <TableRow key={contact.id}>
-                    <TableCell>
-                      <input
-                        type="checkbox"
-                        checked={selected.has(contact.id)}
-                        onChange={() =>
-                          setSelected((current) => {
-                            const next = new Set(current)
-                            if (next.has(contact.id)) next.delete(contact.id)
-                            else next.add(contact.id)
-                            return next
-                          })
-                        }
-                        aria-label={`Select ${contact.email}`}
-                        className="h-4 w-4 accent-orange-500"
-                      />
-                    </TableCell>
-                    <TableCell>
-                      <div className="font-semibold text-foreground">{contact.name || "Unnamed"}</div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">{contact.email}</div>
-                    </TableCell>
-                    <TableCell className="capitalize">{contact.role}</TableCell>
-                    <TableCell><Badge variant="orange">{contact.email_status}</Badge></TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {new Date(contact.created_at).toLocaleDateString("en-IN")}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {!loading && eligibleContacts.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                      No eligible contacts match this view.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </Card>
-
-          <section className="mt-8">
-            <h2 className="mb-3 text-sm font-black uppercase tracking-wider">Campaign history</h2>
-            <div className="divide-y divide-white/5 border-y border-white/5">
-              {campaigns.map((campaign) => (
-                <div
-                  key={campaign.id}
-                  className="flex w-full items-center justify-between gap-4 py-4"
+          <aside className="border-l border-white/10 pl-6">
+            <h2 className="text-sm font-black uppercase">Delivery checks</h2>
+            <div className="mt-5 space-y-6">
+              <div>
+                <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase">
+                  <TestTube2 size={14} className="text-sky-400" /> Required test
+                </div>
+                <Input
+                  type="email"
+                  value={testEmail}
+                  onChange={(event) => setTestEmail(event.target.value)}
+                  placeholder="Your test inbox"
+                />
+                <Button
+                  variant="outline"
+                  onClick={sendTest}
+                  disabled={busy || !testEmail || !editorReady}
+                  className="mt-2 w-full"
                 >
-                  <button
-                    onClick={() => campaign.status === "draft" && openCampaign(campaign)}
-                    className="min-w-0 flex-1 text-left hover:text-orange-300"
-                  >
-                    <div className="font-semibold">{campaign.name}</div>
-                    <div className="mt-1 text-xs text-muted-foreground">{campaign.subject}</div>
-                  </button>
-                  <div className="flex items-center gap-3 text-right">
-                    {campaign.status === "sending" && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => retryCampaign(campaign)}
-                        disabled={busy}
-                        title="Retry pending queue delivery"
-                      >
-                        <RefreshCw size={13} />
-                      </Button>
-                    )}
-                    <div>
+                  <Mail size={14} /> Save and send test
+                </Button>
+                {activeCampaign?.test_sent_at && (
+                  <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-400">
+                    <CheckCircle2 size={13} /> Test sent successfully
+                  </p>
+                )}
+              </div>
+
+              <div className="border-t border-white/10 pt-5">
+                <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase">
+                  <ShieldCheck size={14} className="text-orange-400" /> Final confirmation
+                </div>
+                <p className="mb-3 text-xs leading-5 text-muted-foreground">
+                  Type SEND to queue this frozen design for {selected.size} selected contacts.
+                </p>
+                <Input
+                  value={sendConfirmation}
+                  onChange={(event) => setSendConfirmation(event.target.value)}
+                  placeholder="Type SEND"
+                />
+                <Button
+                  onClick={launchCampaign}
+                  disabled={
+                    busy ||
+                    !activeCampaign?.test_sent_at ||
+                    selected.size === 0 ||
+                    sendConfirmation !== "SEND"
+                  }
+                  className="mt-3 w-full"
+                >
+                  <Send size={14} /> Queue {selected.size} emails
+                </Button>
+              </div>
+            </div>
+          </aside>
+        </section>
+      )}
+
+      {view === "history" && (
+        <section>
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-black uppercase">Campaign history</h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Reopen drafts or inspect immutable launched campaigns.
+              </p>
+            </div>
+            <Button variant="outline" onClick={loadData} disabled={loading}>
+              <RefreshCw className={loading ? "animate-spin" : ""} size={14} /> Refresh
+            </Button>
+          </div>
+          <div className="divide-y divide-white/10 border-y border-white/10">
+            {campaigns.map((campaign) => (
+              <div key={campaign.id} className="flex items-center justify-between gap-4 py-4">
+                <button
+                  onClick={() => openCampaign(campaign)}
+                  disabled={campaign.status !== "draft"}
+                  className="min-w-0 flex-1 text-left disabled:cursor-default"
+                >
+                  <div className="font-semibold">{campaign.name}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{campaign.subject}</div>
+                </button>
+                <div className="flex items-center gap-3">
+                  {campaign.status === "sending" && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => retryCampaign(campaign)}
+                      disabled={busy}
+                      title="Retry pending queue delivery"
+                    >
+                      <RefreshCw size={13} />
+                    </Button>
+                  )}
+                  <div className="text-right">
                     <Badge variant="orange">{campaign.status}</Badge>
                     <div className="mt-1 text-xs text-muted-foreground">
                       {campaign.recipient_count} recipients
                     </div>
-                    </div>
                   </div>
                 </div>
-              ))}
-              {!loading && campaigns.length === 0 && (
-                <p className="py-6 text-sm text-muted-foreground">No campaigns created yet.</p>
-              )}
-            </div>
-          </section>
-        </section>
-
-        <aside className="border-l border-white/5 pl-0 xl:pl-6">
-          <h2 className="text-sm font-black uppercase tracking-wider">Compose</h2>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
-            Create a fixed Yaar-branded message. A successful test is required before launch.
-          </p>
-
-          <div className="mt-5 space-y-4">
-            <Field label="Internal campaign name">
-              <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} disabled={!!activeCampaign} />
-            </Field>
-            <Field label="Subject">
-              <Input value={draft.subject} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} disabled={!!activeCampaign} />
-            </Field>
-            <Field label="Preview text">
-              <Input value={draft.preview_text} onChange={(e) => setDraft({ ...draft, preview_text: e.target.value })} disabled={!!activeCampaign} />
-            </Field>
-            <Field label="Headline">
-              <Input value={draft.headline} onChange={(e) => setDraft({ ...draft, headline: e.target.value })} disabled={!!activeCampaign} />
-            </Field>
-            <Field label="Message">
-              <textarea
-                value={draft.body_text}
-                onChange={(e) => setDraft({ ...draft, body_text: e.target.value })}
-                disabled={!!activeCampaign}
-                rows={8}
-                className="w-full border border-white/10 bg-zinc-950 px-3 py-2 text-sm leading-6 outline-none focus:border-orange-500 disabled:opacity-60"
-              />
-            </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="CTA label">
-                <Input value={draft.cta_label} onChange={(e) => setDraft({ ...draft, cta_label: e.target.value })} disabled={!!activeCampaign} />
-              </Field>
-              <Field label="CTA URL">
-                <Input value={draft.cta_url} onChange={(e) => setDraft({ ...draft, cta_url: e.target.value })} disabled={!!activeCampaign} placeholder="https://" />
-              </Field>
-            </div>
-
-            {!activeCampaign ? (
-              <Button onClick={createDraft} disabled={busy} className="w-full">
-                <Mail size={14} />
-                Save campaign draft
-              </Button>
-            ) : (
-              <>
-                <div className="border-t border-white/5 pt-5">
-                  <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                    <TestTube2 size={14} className="text-sky-400" />
-                    Required test
-                  </div>
-                  <div className="flex gap-2">
-                    <Input
-                      type="email"
-                      value={testEmail}
-                      onChange={(event) => setTestEmail(event.target.value)}
-                      placeholder="Your test inbox"
-                    />
-                    <Button variant="outline" onClick={sendTest} disabled={busy || !testEmail}>
-                      Send test
-                    </Button>
-                  </div>
-                  {activeCampaign.test_sent_at && (
-                    <p className="mt-2 flex items-center gap-1.5 text-xs text-emerald-400">
-                      <CheckCircle2 size={13} /> Test sent successfully
-                    </p>
-                  )}
-                </div>
-
-                <div className="border-t border-white/5 pt-5">
-                  <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                    <ShieldCheck size={14} className="text-orange-400" />
-                    Final confirmation
-                  </div>
-                  <p className="mb-3 text-xs leading-5 text-muted-foreground">
-                    This queues one immutable delivery for each of the {selected.size} selected
-                    contacts. Type SEND to continue.
-                  </p>
-                  <Input
-                    value={sendConfirmation}
-                    onChange={(event) => setSendConfirmation(event.target.value)}
-                    placeholder="Type SEND"
-                  />
-                  <Button
-                    onClick={launchCampaign}
-                    disabled={
-                      busy ||
-                      !activeCampaign.test_sent_at ||
-                      selected.size === 0 ||
-                      sendConfirmation !== "SEND"
-                    }
-                    className="mt-3 w-full"
-                  >
-                    <Send size={14} />
-                    Queue {selected.size} emails
-                  </Button>
-                </div>
-              </>
+              </div>
+            ))}
+            {!loading && campaigns.length === 0 && (
+              <p className="py-8 text-sm text-muted-foreground">No campaigns created yet.</p>
             )}
           </div>
-        </aside>
-      </div>
+        </section>
+      )}
     </PageTransition>
   )
 }
 
-function Metric({
-  label,
-  value,
+function ViewButton({
+  active,
+  onClick,
   icon: Icon,
+  children,
 }: {
-  label: string
-  value: number
+  active: boolean
+  onClick: () => void
   icon: typeof Users
+  children: React.ReactNode
 }) {
   return (
-    <div className="flex items-center justify-between border-y border-white/5 px-1 py-4">
-      <div>
-        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">{label}</p>
-        <p className="mt-1 text-2xl font-black">{value.toLocaleString("en-IN")}</p>
-      </div>
-      <Icon className="h-5 w-5 text-orange-400" />
-    </div>
+    <button
+      onClick={onClick}
+      className={`flex h-9 items-center gap-2 px-3 text-xs font-bold uppercase ${
+        active ? "bg-orange-500 text-white" : "text-muted-foreground hover:text-white"
+      }`}
+    >
+      <Icon size={14} /> {children}
+    </button>
   )
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+      <span className="mb-1.5 block text-[9px] font-black uppercase text-muted-foreground">
         {label}
       </span>
       {children}
