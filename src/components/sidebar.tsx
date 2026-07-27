@@ -15,7 +15,8 @@ import {
   ClipboardList,
   MoreHorizontal,
   Coins,
-  GitBranch
+  GitBranch,
+  Mail
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -35,9 +36,9 @@ export default function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   
-  const [isOpen, setIsOpen] = useState(true)
+  const [isOpen] = useState(true)
   const [counts, setCounts] = useState({ review: 0, pendingSuppliers: 0 })
-  const [userName, setUserName] = useState("Admin Operation")
+  const [userName] = useState("Admin Operation")
   const [environment, setEnvironment] = useState<"production" | "staging">("production")
 
   // Load counts for notification badges
@@ -100,6 +101,9 @@ export default function Sidebar() {
       badgeColor: "bg-red-500 text-white animate-pulse"
     },
     { name: "Credit System", href: "/credits", icon: Coins },
+    ...(environment === "production"
+      ? [{ name: "Email Campaigns", href: "/email-campaigns", icon: Mail }]
+      : []),
   ]
 
   const handleLogout = async () => {
@@ -303,6 +307,12 @@ export default function Sidebar() {
               <Coins size={14} />
               <span>Credit System</span>
             </DropdownMenuItem>
+            {environment === "production" && (
+              <DropdownMenuItem onClick={() => router.push("/email-campaigns")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
+                <Mail size={14} />
+                <span>Email Campaigns</span>
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator className="bg-white/5" />
             <DropdownMenuItem onClick={switchEnvironment} className="text-amber-300 focus:bg-amber-500/20 focus:text-amber-200 gap-2">
               <GitBranch size={14} />

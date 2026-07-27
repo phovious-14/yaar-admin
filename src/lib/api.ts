@@ -226,6 +226,35 @@ export interface CreditStats {
   total_outstanding_balance: number
 }
 
+export interface WaitlistContact {
+  id: string
+  name: string | null
+  email: string
+  city: string | null
+  role: string
+  position: number | null
+  email_consent: boolean
+  email_status: string
+  created_at: string
+}
+
+export interface EmailCampaign {
+  id: string
+  name: string
+  subject: string
+  preview_text: string | null
+  headline: string
+  body_text: string
+  cta_label: string | null
+  cta_url: string | null
+  status: string
+  recipient_count: number
+  status_counts: Record<string, number>
+  test_sent_at: string | null
+  launched_at: string | null
+  created_at: string
+}
+
 // Global fetch wrapper with credentials automatically included
 function getCookie(name: string): string | undefined {
   if (typeof document === "undefined") return undefined;
@@ -465,5 +494,64 @@ export const api = {
 
   async getCreditStats(): Promise<CreditStats> {
     return apiRequest<CreditStats>("/admin/api/credits/stats");
+  },
+
+  // Production waitlist email campaigns
+  async getWaitlistContacts(params?: { q?: string; status?: string }): Promise<{ total: number; items: WaitlistContact[] }> {
+    const query = new URLSearchParams({ limit: "500" })
+    if (params?.q) query.set("q", params.q)
+    if (params?.status) query.set("status", params.status)
+    return apiRequest<{ total: number; items: WaitlistContact[] }>(`/admin/api/email/contacts?${query}`)
+  },
+
+  async getEmailCampaigns(): Promise<EmailCampaign[]> {
+    return apiRequest<EmailCampaign[]>("/admin/api/email/campaigns")
+  },
+
+  async createEmailCampaign(payload: {
+    name: string
+    subject: string
+    preview_text?: string
+    headline: string
+    body_text: string
+    cta_label?: string
+    cta_url?: string
+  }): Promise<EmailCampaign> {
+    return apiRequest<EmailCampaign>("/admin/api/email/campaigns", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async testEmailCampaign(id: string, email: string): Promise<{ status: string }> {
+    return apiRequest<{ status: string }>(`/admin/api/email/campaigns/${id}/test`, {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    })
+  },
+
+  async launchEmailCampaign(id: string, contactIds: string[]): Promise<{
+    status: string
+    recipient_count: number
+    enqueue_failures: number
+  }> {
+    return apiRequest<{
+      status: string
+      recipient_count: number
+      enqueue_failures: number
+    }>(`/admin/api/email/campaigns/${id}/launch`, {
+      method: "POST",
+      body: JSON.stringify({ confirmation: "SEND", contact_ids: contactIds }),
+    })
+  },
+
+  async retryEmailCampaign(id: string): Promise<{
+    status: string
+    recipient_count: number
+    enqueue_failures: number
+  }> {
+    return apiRequest(`/admin/api/email/campaigns/${id}/retry`, {
+      method: "POST",
+    })
   },
 }
