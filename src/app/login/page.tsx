@@ -16,9 +16,15 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [environment, setEnvironment] = useState<"production" | "staging">("production")
 
   // Redirect if already logged in
   useEffect(() => {
+    fetch("/api/admin-environment", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((data) => setEnvironment(data.environment === "staging" ? "staging" : "production"))
+      .catch(() => setEnvironment("production"))
+
     async function checkAuth() {
       try {
         const { authenticated } = await api.checkAuth()
@@ -46,8 +52,12 @@ export default function LoginPage() {
         toast.success("Successfully logged in!")
         router.push("/dashboard")
       }
-    } catch (err: any) {
-      toast.error(err.message || "Invalid credentials")
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : ""
+      const fallback = environment === "staging"
+        ? "Invalid staging credentials. Staging uses a separate password."
+        : "Invalid production credentials."
+      toast.error(message === "Invalid credentials" ? fallback : message || fallback)
     } finally {
       setLoading(false)
     }
@@ -77,7 +87,18 @@ export default function LoginPage() {
               Y
             </div>
             <CardTitle className="text-foreground font-black tracking-widest text-lg uppercase">Yaar Sourcing</CardTitle>
-            <CardDescription className="text-muted-foreground text-xs font-semibold">Internal Operations Sign In</CardDescription>
+            <CardDescription className="text-muted-foreground text-xs font-semibold">
+              Internal Operations Sign In
+            </CardDescription>
+            <div
+              className={`mx-auto mt-3 w-fit border px-2.5 py-1 text-[9px] font-black uppercase tracking-widest ${
+                environment === "staging"
+                  ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+              }`}
+            >
+              {environment} credentials required
+            </div>
           </CardHeader>
 
           <CardContent className="pt-4 pb-8">
