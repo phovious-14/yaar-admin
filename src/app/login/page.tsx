@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { motion } from "framer-motion"
-import { Lock, User, Eye, EyeOff, Loader2 } from "lucide-react"
+import { Lock, User, Eye, EyeOff, Loader2, Server } from "lucide-react"
 import { toast } from "sonner"
 import { api } from "@/lib/api"
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card"
@@ -16,6 +16,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [switchingEnvironment, setSwitchingEnvironment] = useState(false)
   const [environment, setEnvironment] = useState<"production" | "staging">("production")
 
   // Redirect if already logged in
@@ -37,6 +38,26 @@ export default function LoginPage() {
     }
     checkAuth()
   }, [router])
+
+  async function selectEnvironment(nextEnvironment: "production" | "staging") {
+    if (nextEnvironment === environment || switchingEnvironment) return
+    setSwitchingEnvironment(true)
+    try {
+      const response = await fetch("/api/admin-environment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ environment: nextEnvironment }),
+      })
+      if (!response.ok) throw new Error("Could not switch admin environment")
+      setEnvironment(nextEnvironment)
+      setPassword("")
+      toast.success(`Switched to ${nextEnvironment}`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not switch environment")
+    } finally {
+      setSwitchingEnvironment(false)
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -90,15 +111,37 @@ export default function LoginPage() {
             <CardDescription className="text-muted-foreground text-xs font-semibold">
               Internal Operations Sign In
             </CardDescription>
-            <div
-              className={`mx-auto mt-3 w-fit border px-2.5 py-1 text-[9px] font-black uppercase tracking-widest ${
-                environment === "staging"
-                  ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                  : "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-              }`}
-            >
-              {environment} credentials required
+            <div className="mx-auto mt-4 grid w-full grid-cols-2 border border-border bg-zinc-950 p-1">
+              {(["production", "staging"] as const).map((option) => {
+                const active = environment === option
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => void selectEnvironment(option)}
+                    disabled={switchingEnvironment || loading}
+                    aria-pressed={active}
+                    className={`flex h-8 items-center justify-center gap-2 px-3 text-[9px] font-black uppercase tracking-wider transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      active
+                        ? option === "staging"
+                          ? "bg-amber-500/15 text-amber-300"
+                          : "bg-emerald-500/15 text-emerald-300"
+                        : "text-zinc-500 hover:bg-white/5 hover:text-zinc-200"
+                    }`}
+                  >
+                    {switchingEnvironment && !active ? (
+                      <Loader2 size={12} className="animate-spin" />
+                    ) : (
+                      <Server size={12} />
+                    )}
+                    {option}
+                  </button>
+                )
+              })}
             </div>
+            <p className="mt-2 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
+              {environment} credentials required
+            </p>
           </CardHeader>
 
           <CardContent className="pt-4 pb-8">
