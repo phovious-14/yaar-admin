@@ -16,7 +16,8 @@ import {
   MoreHorizontal,
   Coins,
   GitBranch,
-  Mail
+  Mail,
+  Headphones
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -37,7 +38,7 @@ export default function Sidebar() {
   const router = useRouter()
   
   const [isOpen] = useState(true)
-  const [counts, setCounts] = useState({ review: 0, pendingSuppliers: 0 })
+  const [counts, setCounts] = useState({ review: 0, pendingSuppliers: 0, support: 0 })
   const [userName] = useState("Admin Operation")
   const [environment, setEnvironment] = useState<"production" | "staging">("production")
 
@@ -47,10 +48,14 @@ export default function Sidebar() {
     
     async function loadCounts() {
       try {
-        const metrics = await api.getDashboard()
+        const [metrics, supportRequests] = await Promise.all([
+          api.getDashboard(),
+          api.getSupportRequests(false),
+        ])
         setCounts({
           review: metrics.inquiries_needing_human_review,
-          pendingSuppliers: metrics.pending_supplier_registrations
+          pendingSuppliers: metrics.pending_supplier_registrations,
+          support: supportRequests.length,
         })
       } catch (err) {
         console.error("Failed to load sidebar badge counts", err)
@@ -93,6 +98,7 @@ export default function Sidebar() {
     { name: "Buyers", href: "/buyers", icon: Building },
     { name: "Quotes", href: "/quotes", icon: ClipboardList },
     { name: "Message Logs", href: "/messages", icon: MessageSquare },
+    { name: "Support Requests", href: "/support-requests", icon: Headphones, badge: counts.support || undefined },
     { 
       name: "Human Review", 
       href: "/human-review", 
@@ -302,6 +308,10 @@ export default function Sidebar() {
             <DropdownMenuItem onClick={() => router.push("/messages")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
               <MessageSquare size={14} />
               <span>Message Logs</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/support-requests")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
+              <Headphones size={14} />
+              <span>Support Requests{counts.support ? ` (${counts.support})` : ""}</span>
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => router.push("/credits")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
               <Coins size={14} />

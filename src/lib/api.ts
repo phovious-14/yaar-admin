@@ -176,6 +176,17 @@ export interface MessageLog {
   created_at: string
 }
 
+export interface SupportRequest {
+  id: string
+  phone: string
+  role: string
+  message: string
+  channel: "whatsapp" | "email" | string
+  processed: boolean
+  user_id: string | null
+  created_at: string
+}
+
 export interface HumanReviewInquiry {
   id: string
   short_code: string
@@ -471,6 +482,17 @@ export const api = {
         ).toString()
       : "";
     return apiRequest<MessageLog[]>(`/admin/api/messages${query}`);
+  },
+
+  async getSupportRequests(processed?: boolean): Promise<SupportRequest[]> {
+    const query = processed === undefined ? "" : `?processed=${processed}`;
+    return apiRequest<SupportRequest[]>(`/admin/api/support-requests${query}`);
+  },
+
+  async resolveSupportRequest(id: string): Promise<{ status: string; id: string; processed: boolean }> {
+    return apiRequest<{ status: string; id: string; processed: boolean }>(`/admin/api/support-requests/${id}/resolve`, {
+      method: "POST",
+    });
   },
 
   // Human Review
