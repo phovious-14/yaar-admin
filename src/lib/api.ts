@@ -181,10 +181,22 @@ export interface SupportRequest {
   phone: string
   role: string
   message: string
-  channel: "whatsapp" | "email" | string
+  category: string
+  channel: "app"
+  status: "open" | "in_progress" | "waiting_for_user" | "resolved"
   processed: boolean
+  admin_response: string | null
+  assigned_to: string | null
+  responded_at: string | null
+  resolved_at: string | null
   user_id: string | null
   created_at: string
+  messages: Array<{
+    id: string
+    sender: "user" | "admin"
+    message: string
+    created_at: string | null
+  }>
 }
 
 export interface HumanReviewInquiry {
@@ -210,6 +222,12 @@ export interface DashboardMetrics {
   inquiries_needing_human_review: number
   pending_supplier_registrations: number
   total_buyers: number
+  routed_inquiries: number
+  inquiries_with_quotes: number
+  completed_inquiries: number
+  total_current_quotes: number
+  routing_yield_percent: number
+  quote_response_percent: number
 }
 
 export interface CreditTransaction {
@@ -492,6 +510,13 @@ export const api = {
   async resolveSupportRequest(id: string): Promise<{ status: string; id: string; processed: boolean }> {
     return apiRequest<{ status: string; id: string; processed: boolean }>(`/admin/api/support-requests/${id}/resolve`, {
       method: "POST",
+    });
+  },
+
+  async respondToSupportRequest(id: string, response: string, resolve = false): Promise<{ status: string; id: string; request_status: string }> {
+    return apiRequest<{ status: string; id: string; request_status: string }>(`/admin/api/support-requests/${id}/respond`, {
+      method: "POST",
+      body: JSON.stringify({ response, resolve }),
     });
   },
 

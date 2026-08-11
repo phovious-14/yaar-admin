@@ -124,14 +124,7 @@ export default function QuotesPage() {
   const getQuotesPricingData = () => {
     const validQuotes = quotes.filter(q => q.price && q.price > 0);
     if (validQuotes.length === 0) {
-      return [
-        { label: "Quote #1031", price: 120, supplier: "Apex Fasteners" },
-        { label: "Quote #1032", price: 160, supplier: "Raj Dev Tools" },
-        { label: "Quote #1033", price: 145, supplier: "Surat Hardware" },
-        { label: "Quote #1034", price: 210, supplier: "Vatva Industries" },
-        { label: "Quote #1035", price: 185, supplier: "Gujarat Bearings" },
-        { label: "Quote #1036", price: 130, supplier: "Aji Tools Hub" }
-      ];
+      return [];
     }
     
     return validQuotes
@@ -216,6 +209,7 @@ export default function QuotesPage() {
             
             {/* Custom Interactive SVG Scatter / Line Chart */}
             <div className="h-[150px] flex items-center justify-center relative bg-zinc-950/50 border border-white/5 rounded-lg p-4 select-none">
+              {pricingData.length === 0 && <p className="absolute text-xs text-zinc-500">No priced quotes available yet.</p>}
               <svg width="100%" height="100%" viewBox="0 0 300 110" className="overflow-visible">
                 {/* Horizontal grid lines */}
                 <line x1="30" y1="80" x2="280" y2="80" stroke="rgba(255, 255, 255, 0.08)" strokeWidth="1" />

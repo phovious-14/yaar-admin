@@ -457,13 +457,13 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                 <div className="flex justify-between items-center">
                   <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">AI Structured specifications</CardTitle>
                   <span className="text-[10px] font-black text-primary uppercase tracking-wider bg-primary/10 px-2 py-0.5 rounded border border-primary/20">
-                    Confidence: {((inquiry.metadata_json?.extraction_confidence || 0.85) * 100).toFixed(0)}%
+                    Confidence: {typeof inquiry.metadata_json?.extraction_confidence === "number" ? `${(inquiry.metadata_json.extraction_confidence * 100).toFixed(0)}%` : "Not available"}
                   </span>
                 </div>
                 <div className="w-full bg-zinc-950 h-1.5 rounded-full overflow-hidden border border-border/50">
                   <motion.div 
                     initial={{ width: 0 }}
-                    animate={{ width: `${(inquiry.metadata_json?.extraction_confidence || 0.85) * 100}%` }}
+                    animate={{ width: `${typeof inquiry.metadata_json?.extraction_confidence === "number" ? inquiry.metadata_json.extraction_confidence * 100 : 0}%` }}
                     transition={{ duration: 0.8, ease: "easeOut" }}
                     className="h-full bg-gradient-to-r from-orange-400 to-[#f97316]"
                   />

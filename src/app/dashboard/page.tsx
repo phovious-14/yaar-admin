@@ -316,7 +316,7 @@ export default function DashboardPage() {
                   <Activity className="text-primary" size={16} />
                   Sourcing Intelligence Hub
                 </CardTitle>
-                <CardDescription>Live operations metrics & relationship edges analysis.</CardDescription>
+                <CardDescription>Measured sourcing funnel from the production workflow.</CardDescription>
               </div>
 
               {/* Controls */}
@@ -331,28 +331,6 @@ export default function DashboardPage() {
                 >
                   <Layers size={11} />
                   Pipeline Funnel
-                </button>
-                <button
-                  onClick={() => setActiveTabState("network")}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all cursor-pointer ${
-                    activeTabState === "network"
-                      ? "bg-white/[0.08] text-foreground border border-white/5 shadow-inner"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <Share2 size={11} />
-                  Geo Network
-                </button>
-                <button
-                  onClick={() => setActiveTabState("timeline")}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-md transition-all cursor-pointer ${
-                    activeTabState === "timeline"
-                      ? "bg-white/[0.08] text-foreground border border-white/5 shadow-inner"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  <LineChart size={11} />
-                  Live Ingest
                 </button>
               </div>
             </CardHeader>
@@ -393,10 +371,10 @@ export default function DashboardPage() {
                         <div className="relative group">
                           <div className="bg-zinc-800/40 text-foreground p-3 rounded-lg text-center font-bold text-xs tracking-wider uppercase flex items-center justify-between px-8 border border-border hover:border-primary transition-all cursor-default">
                             <span>2. Routed to Suppliers</span>
-                            <span className="font-mono text-primary">{Math.floor(metrics.total_inquiries * 0.85)}</span>
+                            <span className="font-mono text-primary">{metrics.routed_inquiries}</span>
                           </div>
                           <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-10 w-6 h-6 rounded-full bg-zinc-950 border border-border flex items-center justify-center text-[9px] font-bold text-muted-foreground">
-                            85%
+                            {metrics.routing_yield_percent}%
                           </div>
                         </div>
 
@@ -409,10 +387,10 @@ export default function DashboardPage() {
                         <div className="relative group">
                           <div className="bg-zinc-800/20 text-foreground p-3 rounded-lg text-center font-bold text-xs tracking-wider uppercase flex items-center justify-between px-10 border border-border hover:border-primary transition-all cursor-default">
                             <span>3. Quotes Received</span>
-                            <span className="font-mono text-primary">{metrics.quotes_received_today + 25}</span>
+                            <span className="font-mono text-primary">{metrics.inquiries_with_quotes}</span>
                           </div>
                           <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-10 w-6 h-6 rounded-full bg-zinc-950 border border-border flex items-center justify-center text-[9px] font-bold text-muted-foreground">
-                            62%
+                            {metrics.quote_response_percent}%
                           </div>
                         </div>
 
@@ -425,10 +403,10 @@ export default function DashboardPage() {
                         <div className="relative group">
                           <div className="bg-primary/10 text-primary p-3 rounded-lg text-center font-black text-xs tracking-wider uppercase flex items-center justify-between px-12 border border-primary/20 hover:border-primary transition-all cursor-default">
                             <span>4. Closed Sourced</span>
-                            <span className="font-mono text-primary">{Math.floor(metrics.total_inquiries * 0.22)}</span>
+                            <span className="font-mono text-primary">{metrics.completed_inquiries}</span>
                           </div>
                           <div className="absolute -bottom-3 left-1/2 -translate-x-1/2 z-10 w-6 h-6 rounded-full bg-zinc-950 border border-border flex items-center justify-center text-[9px] font-black text-primary">
-                            22%
+                            {metrics.total_inquiries ? ((metrics.completed_inquiries / metrics.total_inquiries) * 100).toFixed(0) : 0}%
                           </div>
                         </div>
                       </div>
@@ -447,11 +425,11 @@ export default function DashboardPage() {
                       <div className="grid grid-cols-2 gap-4">
                         <div className="border border-border p-3 rounded-xl bg-zinc-900/50">
                           <div className="text-[9px] font-black text-muted-foreground uppercase tracking-widest">Routing Yield</div>
-                          <div className="text-lg font-black text-foreground mt-0.5">85.2%</div>
+                          <div className="text-lg font-black text-foreground mt-0.5">{metrics.routing_yield_percent}%</div>
                         </div>
                         <div className="border border-border p-3 rounded-xl bg-zinc-900/50">
                           <div className="text-[9px] font-black text-muted-foreground uppercase tracking-widest">Quote Response</div>
-                          <div className="text-lg font-black text-primary mt-0.5">62.4%</div>
+                          <div className="text-lg font-black text-primary mt-0.5">{metrics.quote_response_percent}%</div>
                         </div>
                       </div>
                     </div>
