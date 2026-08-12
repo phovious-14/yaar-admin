@@ -101,6 +101,39 @@ export interface Supplier {
   is_active: boolean
   delivery_available: boolean
   verification_status: string
+  onboarding_status?: string
+  business_type?: string | null
+}
+
+export interface SupplierOnboardingOptions {
+  business_types: Array<{
+    id: string
+    label: string
+  }>
+  product_groups: Array<{
+    id: string
+    label: string
+    products: Array<{
+      id: string
+      name: string
+      aliases: string[]
+    }>
+  }>
+}
+
+export interface CreateSupplierPayload {
+  phone: string
+  shop_name: string
+  contact_name?: string | null
+  location?: string | null
+  business_type?: string | null
+  gstin?: string | null
+  product_ids: string[]
+  custom_products: string[]
+  delivery_available: boolean
+  cities_served: string[]
+  notes?: string | null
+  action: "save_draft" | "activate"
 }
 
 export interface SupplierDetail {
@@ -113,7 +146,7 @@ export interface SupplierDetail {
     categories: string[]
     products: string[]
     materials: string[]
-    minimum_order_qty: string | null
+    minimum_order_qty: number | null
     delivery_available: boolean
     cities_served: string[]
     response_score: number
@@ -439,8 +472,20 @@ export const api = {
     return apiRequest<SupplierDetail>(`/admin/api/suppliers/${id}`);
   },
 
-  async createSupplier(payload: Record<string, any>): Promise<{ status: string; supplier_id: string }> {
-    return apiRequest<{ status: string; supplier_id: string }>("/admin/api/suppliers/create", {
+  async getSupplierOnboardingOptions(): Promise<SupplierOnboardingOptions> {
+    return apiRequest<SupplierOnboardingOptions>("/admin/api/supplier-onboarding/options")
+  },
+
+  async createSupplier(payload: CreateSupplierPayload): Promise<{
+    status: string
+    supplier_id: string
+    onboarding_status: string
+  }> {
+    return apiRequest<{
+      status: string
+      supplier_id: string
+      onboarding_status: string
+    }>("/admin/api/suppliers/create", {
       method: "POST",
       body: JSON.stringify(payload),
     });

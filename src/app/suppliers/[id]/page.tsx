@@ -63,7 +63,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       setCategoriesText((data.supplier.categories || []).join(", "))
       setProductsText((data.supplier.products || []).join(", "))
       setMaterialsText((data.supplier.materials || []).join(", "))
-      setMinimumOrderQty(data.supplier.minimum_order_qty || "")
+      setMinimumOrderQty(data.supplier.minimum_order_qty?.toString() || "")
       setDeliveryAvailable(data.supplier.delivery_available)
       setCitiesText((data.supplier.cities_served || []).join(", "))
       setIsActive(data.supplier.is_active)
@@ -83,6 +83,13 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
+    const parsedMinimumOrderQty = minimumOrderQty.trim()
+      ? Number(minimumOrderQty)
+      : null
+    if (parsedMinimumOrderQty !== null && (!Number.isInteger(parsedMinimumOrderQty) || parsedMinimumOrderQty < 1)) {
+      toast.error("Minimum order quantity must be a positive whole number")
+      return
+    }
     setSaving(true)
     try {
       const payload = {
@@ -92,7 +99,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
         categories: categoriesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
         products: productsText.split(",").map(t => t.trim()).filter(t => t.length > 0),
         materials: materialsText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        minimum_order_qty: minimumOrderQty.trim() || null,
+        minimum_order_qty: parsedMinimumOrderQty,
         delivery_available: deliveryAvailable,
         cities_served: citiesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
         is_active: isActive,
@@ -209,9 +216,12 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                 <div className="space-y-1">
                   <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Min Order Qty</label>
                   <Input
-                    type="text"
+                    type="number"
                     value={minimumOrderQty}
                     onChange={(e) => setMinimumOrderQty(e.target.value)}
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
                     className="glass-input h-9"
                   />
                 </div>

@@ -1,0 +1,10 @@
+
+> yaar-admin@0.1.0 dev
+> next dev --port 3002
+
+▲ Next.js 16.2.12 (Turbopack)
+- Local:         http://localhost:3002
+- Network:       http://192.168.1.5:3002
+- Environments: .env.local, .env
+✓ Ready in 1066ms
+

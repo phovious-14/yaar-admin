@@ -1,67 +1,228 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
-import { motion } from "framer-motion"
-import { ArrowLeft, Save, Loader2 } from "lucide-react"
+import {
+  ArrowLeft,
+  Building2,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  MapPin,
+  PackageSearch,
+  Plus,
+  Save,
+  Search,
+  Send,
+  X,
+} from "lucide-react"
 import { toast } from "sonner"
-import { api } from "@/lib/api"
-import PageTransition from "@/components/page-transition"
 
-// Shadcn UI Components
+import PageTransition from "@/components/page-transition"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+import {
+  api,
+  type CreateSupplierPayload,
+  type SupplierOnboardingOptions,
+} from "@/lib/api"
+import { cn } from "@/lib/utils"
+
+const STEPS = [
+  { title: "Business", description: "Contact and identity" },
+  { title: "Fasteners", description: "Products they supply" },
+  { title: "Review", description: "Delivery and activation" },
+]
+
+type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "businessType" | "products" | "server", string>>
+
+function normalizePhoneForApi(value: string) {
+  const digits = value.replace(/\D/g, "")
+  return digits.length === 10 ? `+91${digits}` : `+${digits}`
+}
+
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null
+  return <p className="text-sm text-red-400" role="alert">{message}</p>
+}
 
 export default function NewSupplierPage() {
   const router = useRouter()
+  const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(false)
+  const [optionsLoading, setOptionsLoading] = useState(true)
+  const [options, setOptions] = useState<SupplierOnboardingOptions | null>(null)
+  const [errors, setErrors] = useState<FieldErrors>({})
 
-  // Form states
   const [phone, setPhone] = useState("")
   const [shopName, setShopName] = useState("")
   const [contactName, setContactName] = useState("")
   const [location, setLocation] = useState("")
-  const [categoriesText, setCategoriesText] = useState("")
-  const [productsText, setProductsText] = useState("")
-  const [materialsText, setMaterialsText] = useState("")
-  const [minimumOrderQty, setMinimumOrderQty] = useState("")
+  const [businessType, setBusinessType] = useState("")
+  const [gstin, setGstin] = useState("")
+  const [productSearch, setProductSearch] = useState("")
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
+  const [customProductInput, setCustomProductInput] = useState("")
+  const [customProducts, setCustomProducts] = useState<string[]>([])
   const [deliveryAvailable, setDeliveryAvailable] = useState(true)
-  const [citiesText, setCitiesText] = useState("")
-  const [isActive, setIsActive] = useState(true)
+  const [cityInput, setCityInput] = useState("")
+  const [citiesServed, setCitiesServed] = useState<string[]>([])
   const [notes, setNotes] = useState("")
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!phone.trim()) {
-      toast.error("Phone number is required")
+  useEffect(() => {
+    let mounted = true
+    api.getSupplierOnboardingOptions()
+      .then((data) => {
+        if (mounted) setOptions(data)
+      })
+      .catch((error: Error) => {
+        if (mounted) setErrors({ server: error.message || "Could not load fastener products" })
+      })
+      .finally(() => {
+        if (mounted) setOptionsLoading(false)
+      })
+    return () => {
+      mounted = false
+    }
+  }, [])
+
+  const allProducts = useMemo(
+    () => options?.product_groups.flatMap((group) => group.products) ?? [],
+    [options],
+  )
+
+  const selectedProducts = useMemo(
+    () => allProducts.filter((product) => selectedProductIds.includes(product.id)),
+    [allProducts, selectedProductIds],
+  )
+
+  const visibleGroups = useMemo(() => {
+    const query = productSearch.trim().toLowerCase()
+    if (!query) return options?.product_groups ?? []
+    return (options?.product_groups ?? [])
+      .map((group) => ({
+        ...group,
+        products: group.products.filter((product) =>
+          [product.name, ...product.aliases, group.label]
+            .some((value) => value.toLowerCase().includes(query)),
+        ),
+      }))
+      .filter((group) => group.products.length > 0)
+  }, [options, productSearch])
+
+  const clearError = (field: keyof FieldErrors) => {
+    setErrors((current) => ({ ...current, [field]: undefined, server: undefined }))
+  }
+
+  const toggleProduct = (productId: string) => {
+    clearError("products")
+    setSelectedProductIds((current) =>
+      current.includes(productId)
+        ? current.filter((id) => id !== productId)
+        : [...current, productId],
+    )
+  }
+
+  const addCustomProduct = () => {
+    const value = customProductInput.trim()
+    if (!value) return
+    const normalized = value.toLowerCase()
+    const canonicalMatch = allProducts.find((product) =>
+      [product.name, ...product.aliases].some((name) => name.toLowerCase() === normalized),
+    )
+    if (canonicalMatch) {
+      if (!selectedProductIds.includes(canonicalMatch.id)) {
+        setSelectedProductIds((current) => [...current, canonicalMatch.id])
+      }
+    } else if (!customProducts.some((product) => product.toLowerCase() === normalized)) {
+      setCustomProducts((current) => [...current, value])
+    }
+    setCustomProductInput("")
+    clearError("products")
+  }
+
+  const addCity = () => {
+    const value = cityInput.trim()
+    if (!value || citiesServed.some((city) => city.toLowerCase() === value.toLowerCase())) return
+    setCitiesServed((current) => [...current, value])
+    setCityInput("")
+  }
+
+  const validateStep = (targetStep: number) => {
+    const nextErrors: FieldErrors = {}
+    if (targetStep === 0) {
+      const digits = phone.replace(/\D/g, "")
+      if (digits.length !== 10 && !(digits.length === 12 && digits.startsWith("91"))) {
+        nextErrors.phone = "Enter a 10-digit Indian WhatsApp number"
+      }
+      if (!shopName.trim()) nextErrors.shopName = "Enter the business name"
+      if (!location.trim()) nextErrors.location = "Enter the primary city"
+      if (!businessType) nextErrors.businessType = "Choose the supplier type"
+    }
+    if (targetStep === 1 && selectedProductIds.length + customProducts.length === 0) {
+      nextErrors.products = "Select at least one fastener product"
+    }
+    setErrors(nextErrors)
+    return Object.keys(nextErrors).length === 0
+  }
+
+  const continueToNextStep = () => {
+    if (!validateStep(step)) return
+    setStep((current) => Math.min(current + 1, STEPS.length - 1))
+  }
+
+  const buildPayload = (action: CreateSupplierPayload["action"]): CreateSupplierPayload => ({
+    phone: normalizePhoneForApi(phone),
+    shop_name: shopName.trim(),
+    contact_name: contactName.trim() || null,
+    location: location.trim() || null,
+    business_type: businessType || null,
+    gstin: gstin.trim().toUpperCase() || null,
+    product_ids: selectedProductIds,
+    custom_products: customProducts,
+    delivery_available: deliveryAvailable,
+    cities_served: deliveryAvailable ? citiesServed : [],
+    notes: notes.trim() || null,
+    action,
+  })
+
+  const submit = async (action: CreateSupplierPayload["action"]) => {
+    if (!phone.trim() || !shopName.trim()) {
+      setStep(0)
+      setErrors({
+        phone: !phone.trim() ? "Enter the supplier's WhatsApp number" : undefined,
+        shopName: !shopName.trim() ? "Enter the business name" : undefined,
+      })
       return
+    }
+    if (action === "activate") {
+      if (!validateStep(0)) {
+        setStep(0)
+        return
+      }
+      if (!validateStep(1)) {
+        setStep(1)
+        return
+      }
     }
 
     setLoading(true)
+    setErrors({})
     try {
-      const payload = {
-        phone: phone.trim(),
-        shop_name: shopName.trim() || null,
-        contact_name: contactName.trim() || null,
-        location: location.trim() || null,
-        categories: categoriesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        products: productsText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        materials: materialsText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        minimum_order_qty: minimumOrderQty.trim() || null,
-        delivery_available: deliveryAvailable,
-        cities_served: citiesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        is_active: isActive,
-        notes: notes.trim() || null
-      }
-
-      const res = await api.createSupplier(payload)
-      if (res.status === "success") {
-        toast.success(`Successfully onboarded supplier "${shopName || phone}"`)
-        router.push("/suppliers")
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Failed to create supplier profile")
+      const result = await api.createSupplier(buildPayload(action))
+      toast.success(
+        action === "activate"
+          ? `${shopName.trim()} is active in the sourcing network`
+          : `Draft saved for ${shopName.trim()}`,
+      )
+      router.push(`/suppliers/${result.supplier_id}`)
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not create supplier"
+      setErrors({ server: message })
+      toast.error(message)
     } finally {
       setLoading(false)
     }
@@ -69,243 +230,290 @@ export default function NewSupplierPage() {
 
   return (
     <PageTransition>
-      <div className="flex items-center gap-4 mb-8">
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => router.back()}
-          className="h-9 w-9 rounded-lg border-white/5 hover:bg-white/5"
-        >
-          <ArrowLeft size={16} />
-        </Button>
-        <div>
-          <h1 className="text-2xl font-black text-zinc-100 uppercase tracking-wider bg-gradient-to-r from-white to-zinc-400 bg-clip-text text-transparent">Onboard Supplier</h1>
-          <p className="text-zinc-400 text-xs mt-1.5 font-bold uppercase tracking-wider">Create a new supplier profile to route sourcing inquiries</p>
-        </div>
-      </div>
+      <div className="mx-auto max-w-4xl pb-10">
+        <header className="mb-7 flex items-start gap-4">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => router.back()}
+            aria-label="Back to suppliers"
+            className="mt-0.5 shrink-0"
+          >
+            <ArrowLeft />
+          </Button>
+          <div>
+            <h1 className="text-2xl font-bold text-foreground">Add supplier</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Create an admin-managed supplier profile for fastener inquiries.
+            </p>
+          </div>
+        </header>
 
-      <div className="max-w-3xl">
-        <form onSubmit={handleSubmit}>
-          <Card className="glass-panel border-white/5 p-6 bg-zinc-950/45 shadow-2xl">
-            <CardHeader className="pb-3 pt-2 px-0">
-              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Primary Contact</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-6 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* Phone */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">WhatsApp Phone (required)</label>
-                  <Input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="e.g. +919988776655"
-                    className="glass-input"
-                    required
-                    disabled={loading}
-                  />
-                </div>
-
-                {/* Contact Name */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Contact Person Name</label>
-                  <Input
-                    type="text"
-                    value={contactName}
-                    onChange={(e) => setContactName(e.target.value)}
-                    placeholder="e.g. Rajesh Kumar"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-            </CardContent>
-
-            <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Business Details</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-6 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                {/* Shop Name */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Shop / Business Name</label>
-                  <Input
-                    type="text"
-                    value={shopName}
-                    onChange={(e) => setShopName(e.target.value)}
-                    placeholder="e.g. Rajesh Fasteners Corp"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-
-                {/* Location */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Location / City</label>
-                  <Input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    placeholder="e.g. Pune"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-            </CardContent>
-
-            <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Catalog & Categories</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-6 space-y-4">
-              <div className="grid grid-cols-1 gap-5">
-                {/* Categories */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Categories (comma-separated)</label>
-                  <Input
-                    type="text"
-                    value={categoriesText}
-                    onChange={(e) => setCategoriesText(e.target.value)}
-                    placeholder="e.g. screws, nuts, bolts, anchors"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-
-                {/* Products */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Specific Products (comma-separated)</label>
-                  <Input
-                    type="text"
-                    value={productsText}
-                    onChange={(e) => setProductsText(e.target.value)}
-                    placeholder="e.g. hex bolt, self tapping screw, anchor bolt"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-
-                {/* Materials */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Materials Handled (comma-separated)</label>
-                  <Input
-                    type="text"
-                    value={materialsText}
-                    onChange={(e) => setMaterialsText(e.target.value)}
-                    placeholder="e.g. stainless steel, carbon steel, alloy, brass"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-            </CardContent>
-
-            <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Logistics</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-6 space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-center">
-                {/* Minimum Order Qty */}
-                <div className="space-y-1.5">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Min Order Qty</label>
-                  <Input
-                    type="text"
-                    value={minimumOrderQty}
-                    onChange={(e) => setMinimumOrderQty(e.target.value)}
-                    placeholder="e.g. 500 pcs, 50 kg"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-
-                {/* Cities Served */}
-                <div className="space-y-1.5 md:col-span-2">
-                  <label className="text-[9px] font-black text-zinc-400 uppercase tracking-wider">Cities Served (comma-separated)</label>
-                  <Input
-                    type="text"
-                    value={citiesText}
-                    onChange={(e) => setCitiesText(e.target.value)}
-                    placeholder="e.g. Pune, Mumbai, Bangalore"
-                    className="glass-input"
-                    disabled={loading}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-6 pt-2">
-                {/* Delivery checkbox */}
-                <label className="flex items-center gap-3 cursor-pointer group select-none">
-                  <input
-                    type="checkbox"
-                    checked={deliveryAvailable}
-                    onChange={(e) => setDeliveryAvailable(e.target.checked)}
-                    className="w-4 h-4 rounded border border-white/10 bg-zinc-950 text-primary focus:ring-primary/20 cursor-pointer accent-primary"
-                    disabled={loading}
-                  />
-                  <span className="text-xs font-black uppercase text-zinc-300 group-hover:text-white transition-colors">Delivery Available</span>
-                </label>
-
-                {/* Active Status checkbox */}
-                <label className="flex items-center gap-3 cursor-pointer group select-none">
-                  <input
-                    type="checkbox"
-                    checked={isActive}
-                    onChange={(e) => setIsActive(e.target.checked)}
-                    className="w-4 h-4 rounded border border-white/10 bg-zinc-950 text-primary focus:ring-primary/20 cursor-pointer accent-primary"
-                    disabled={loading}
-                  />
-                  <span className="text-xs font-black uppercase text-zinc-300 group-hover:text-white transition-colors">Active in Sourcing Queue</span>
-                </label>
-              </div>
-            </CardContent>
-
-            <CardHeader className="pb-3 pt-4 px-0">
-              <CardTitle className="text-xs font-black text-zinc-400 uppercase tracking-wider border-b border-white/5 pb-2">Internal Notes</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0 pb-6 space-y-4">
-              <div className="space-y-1.5">
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Verified wholesaler, has direct manufacturing ties..."
-                  rows={3}
-                  className="w-full p-3 rounded-lg border border-white/10 bg-zinc-950/40 text-zinc-100 text-xs focus:border-primary focus-visible:ring-1 focus-visible:ring-primary focus:outline-none placeholder:text-zinc-600 transition-all"
-                  disabled={loading}
-                />
-              </div>
-            </CardContent>
-
-            <div className="flex justify-end gap-3 pt-4 border-t border-white/5">
-              <Button
+        <nav aria-label="Supplier setup progress" className="mb-6 grid grid-cols-3 overflow-hidden rounded-lg border border-border bg-zinc-950/40">
+          {STEPS.map((item, index) => {
+            const isCurrent = index === step
+            const isComplete = index < step
+            return (
+              <button
+                key={item.title}
                 type="button"
-                onClick={() => router.back()}
-                variant="outline"
-                disabled={loading}
-                className="border-white/5 text-zinc-400 hover:bg-white/5 hover:text-white"
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                disabled={loading}
-                variant="orange"
-                className="flex items-center gap-2"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 size={12} className="animate-spin" />
-                    <span>Onboarding...</span>
-                  </>
-                ) : (
-                  <>
-                    <Save size={12} />
-                    <span>Onboard Supplier</span>
-                  </>
+                onClick={() => index < step && setStep(index)}
+                disabled={index > step || loading}
+                className={cn(
+                  "min-w-0 border-r border-border px-3 py-3 text-left last:border-r-0 disabled:cursor-default",
+                  isCurrent && "bg-primary/10",
                 )}
-              </Button>
+              >
+                <span className="flex items-center gap-2">
+                  <span className={cn(
+                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold",
+                    (isCurrent || isComplete) ? "border-primary bg-primary text-white" : "border-border text-muted-foreground",
+                  )}>
+                    {isComplete ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                  </span>
+                  <span className={cn("truncate text-sm font-semibold", isCurrent ? "text-foreground" : "text-muted-foreground")}>{item.title}</span>
+                </span>
+                <span className="mt-1 hidden pl-8 text-xs text-muted-foreground sm:block">{item.description}</span>
+              </button>
+            )
+          })}
+        </nav>
+
+        {errors.server && (
+          <div className="mb-4 rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300" role="alert">
+            {errors.server}
+          </div>
+        )}
+
+        <Card className="border-border bg-card/70 shadow-xl">
+          <CardContent className="p-5 sm:p-7">
+            {step === 0 && (
+              <section aria-labelledby="business-step-title" className="space-y-6">
+                <div className="flex items-center gap-3 border-b border-border pb-4">
+                  <Building2 className="h-5 w-5 text-primary" />
+                  <div>
+                    <h2 id="business-step-title" className="text-lg font-semibold">Business details</h2>
+                    <p className="text-sm text-muted-foreground">Use the number the supplier will use to access Yaar.</p>
+                  </div>
+                </div>
+
+                <div className="grid gap-5 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <label htmlFor="supplier-phone" className="text-sm font-medium">WhatsApp number <span className="text-primary">*</span></label>
+                    <div className={cn("flex h-12 overflow-hidden rounded-md border bg-zinc-900/50 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring", errors.phone ? "border-red-500" : "border-border")}>
+                      <span className="flex items-center border-r border-border px-3 text-sm font-semibold text-muted-foreground">+91</span>
+                      <input
+                        id="supplier-phone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="tel"
+                        value={phone}
+                        onChange={(event) => {
+                          const digits = event.target.value.replace(/\D/g, "")
+                          setPhone(digits.startsWith("91") && digits.length > 10 ? digits.slice(2, 12) : digits.slice(0, 10))
+                          clearError("phone")
+                        }}
+                        placeholder="98765 43210"
+                        className="min-w-0 flex-1 bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground"
+                        disabled={loading}
+                      />
+                    </div>
+                    <FieldError message={errors.phone} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="business-name" className="text-sm font-medium">Business name <span className="text-primary">*</span></label>
+                    <Input id="business-name" value={shopName} onChange={(event) => { setShopName(event.target.value); clearError("shopName") }} placeholder="Shah Fasteners" className={cn("h-12 text-sm", errors.shopName && "border-red-500")} disabled={loading} />
+                    <FieldError message={errors.shopName} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="contact-name" className="text-sm font-medium">Contact person <span className="text-muted-foreground">(optional)</span></label>
+                    <Input id="contact-name" autoComplete="name" value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Rajesh Shah" className="h-12 text-sm" disabled={loading} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="primary-city" className="text-sm font-medium">Primary city <span className="text-primary">*</span></label>
+                    <Input id="primary-city" autoComplete="address-level2" value={location} onChange={(event) => { setLocation(event.target.value); clearError("location") }} placeholder="Ahmedabad" className={cn("h-12 text-sm", errors.location && "border-red-500")} disabled={loading} />
+                    <FieldError message={errors.location} />
+                  </div>
+
+                  <div className="space-y-2 md:col-span-2">
+                    <span className="text-sm font-medium">Business type <span className="text-primary">*</span></span>
+                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="radiogroup" aria-label="Business type">
+                      {(options?.business_types ?? []).map((type) => (
+                        <button
+                          key={type.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={businessType === type.id}
+                          onClick={() => { setBusinessType(type.id); clearError("businessType") }}
+                          className={cn(
+                            "h-11 rounded-md border px-3 text-sm font-medium transition-colors",
+                            businessType === type.id ? "border-primary bg-primary/10 text-primary" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {type.label}
+                        </button>
+                      ))}
+                    </div>
+                    {optionsLoading && <p className="text-sm text-muted-foreground">Loading business types...</p>}
+                    <FieldError message={errors.businessType} />
+                  </div>
+
+                  <div className="space-y-2 md:col-span-2">
+                    <label htmlFor="gstin" className="text-sm font-medium">GSTIN <span className="text-muted-foreground">(optional)</span></label>
+                    <Input id="gstin" value={gstin} onChange={(event) => setGstin(event.target.value.toUpperCase())} maxLength={15} placeholder="24ABCDE1234F1Z5" className="h-12 max-w-md font-mono text-sm uppercase" disabled={loading} />
+                    <p className="text-xs text-muted-foreground">Useful for verification and duplicate detection. It can be added later.</p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {step === 1 && (
+              <section aria-labelledby="products-step-title" className="space-y-5">
+                <div className="flex items-center gap-3 border-b border-border pb-4">
+                  <PackageSearch className="h-5 w-5 text-primary" />
+                  <div>
+                    <h2 id="products-step-title" className="text-lg font-semibold">Fasteners supplied</h2>
+                    <p className="text-sm text-muted-foreground">Select product families only. Specifications are collected with each inquiry.</p>
+                  </div>
+                </div>
+
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
+                  <Input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search hex bolts, Allen bolts, pop rivets..." className="h-11 pl-10 text-sm" autoFocus />
+                </div>
+
+                {(selectedProducts.length > 0 || customProducts.length > 0) && (
+                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                    <p className="mb-2 text-xs font-semibold text-muted-foreground">Selected products ({selectedProducts.length + customProducts.length})</p>
+                    <div className="flex flex-wrap gap-2">
+                      {selectedProducts.map((product) => (
+                        <Badge key={product.id} variant="orange" className="gap-1 normal-case tracking-normal">
+                          {product.name}
+                          <button type="button" onClick={() => toggleProduct(product.id)} aria-label={`Remove ${product.name}`}><X className="h-3 w-3" /></button>
+                        </Badge>
+                      ))}
+                      {customProducts.map((product) => (
+                        <Badge key={product} variant="outline" className="gap-1 normal-case tracking-normal">
+                          {product}
+                          <button type="button" onClick={() => setCustomProducts((current) => current.filter((item) => item !== product))} aria-label={`Remove ${product}`}><X className="h-3 w-3" /></button>
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="max-h-[430px] space-y-5 overflow-y-auto rounded-lg border border-border bg-zinc-950/30 p-3 sm:p-4">
+                  {optionsLoading && <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> Loading fastener catalogue...</div>}
+                  {!optionsLoading && visibleGroups.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No matching fastener found. Add it as a custom product below.</p>}
+                  {visibleGroups.map((group) => (
+                    <div key={group.id}>
+                      <h3 className="mb-2 text-sm font-semibold text-foreground">{group.label}</h3>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        {group.products.map((product) => {
+                          const selected = selectedProductIds.includes(product.id)
+                          return (
+                            <button
+                              key={product.id}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => toggleProduct(product.id)}
+                              className={cn(
+                                "flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
+                                selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
+                              )}
+                            >
+                              <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border", selected ? "border-primary bg-primary text-white" : "border-zinc-600")}>
+                                {selected && <Check className="h-3.5 w-3.5" />}
+                              </span>
+                              <span>{product.name}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="custom-fastener" className="text-sm font-medium">Fastener not listed?</label>
+                  <div className="flex gap-2">
+                    <Input id="custom-fastener" value={customProductInput} onChange={(event) => setCustomProductInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addCustomProduct() } }} placeholder="Enter another fastener" className="h-11 text-sm" />
+                    <Button type="button" variant="outline" onClick={addCustomProduct} className="h-11 normal-case tracking-normal"><Plus /> Add</Button>
+                  </div>
+                  <FieldError message={errors.products} />
+                </div>
+              </section>
+            )}
+
+            {step === 2 && (
+              <section aria-labelledby="review-step-title" className="space-y-6">
+                <div className="flex items-center gap-3 border-b border-border pb-4">
+                  <Send className="h-5 w-5 text-primary" />
+                  <div>
+                    <h2 id="review-step-title" className="text-lg font-semibold">Review and activate</h2>
+                    <p className="text-sm text-muted-foreground">Confirm what Yaar will use when routing fastener inquiries.</p>
+                  </div>
+                </div>
+
+                <dl className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-2">
+                  <div><dt className="text-xs text-muted-foreground">Business</dt><dd className="mt-1 text-sm font-semibold">{shopName}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 text-sm font-semibold">{normalizePhoneForApi(phone)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Primary city</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{location}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{[...selectedProducts.map((product) => product.name), ...customProducts].map((product) => <Badge key={product} variant="zinc" className="normal-case tracking-normal">{product}</Badge>)}</dd></div>
+                </dl>
+
+                <div className="space-y-3">
+                  <span className="text-sm font-medium">Delivery available</span>
+                  <div className="inline-grid grid-cols-2 overflow-hidden rounded-md border border-border" role="radiogroup" aria-label="Delivery available">
+                    {[true, false].map((value) => (
+                      <button key={String(value)} type="button" role="radio" aria-checked={deliveryAvailable === value} onClick={() => setDeliveryAvailable(value)} className={cn("h-11 min-w-28 border-r border-border px-4 text-sm font-medium last:border-r-0", deliveryAvailable === value ? "bg-primary text-white" : "bg-zinc-900/40 text-muted-foreground")}>{value ? "Yes" : "No"}</button>
+                    ))}
+                  </div>
+                </div>
+
+                {deliveryAvailable && (
+                  <div className="space-y-2">
+                    <label htmlFor="service-city" className="text-sm font-medium">Additional cities served <span className="text-muted-foreground">(optional)</span></label>
+                    <div className="flex gap-2">
+                      <Input id="service-city" value={cityInput} onChange={(event) => setCityInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addCity() } }} placeholder="Add a city" className="h-11 text-sm" />
+                      <Button type="button" variant="outline" onClick={addCity} className="h-11 normal-case tracking-normal"><Plus /> Add</Button>
+                    </div>
+                    {citiesServed.length > 0 && <div className="flex flex-wrap gap-2 pt-1">{citiesServed.map((city) => <Badge key={city} variant="outline" className="gap-1 normal-case tracking-normal">{city}<button type="button" onClick={() => setCitiesServed((current) => current.filter((item) => item !== city))} aria-label={`Remove ${city}`}><X className="h-3 w-3" /></button></Badge>)}</div>}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <label htmlFor="internal-notes" className="text-sm font-medium">Internal notes <span className="text-muted-foreground">(optional)</span></label>
+                  <textarea id="internal-notes" value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="Verification context or anything the sourcing team should know" className="w-full rounded-md border border-border bg-zinc-900/50 px-3 py-3 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring" disabled={loading} />
+                </div>
+
+                <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-4 py-3">
+                  <p className="text-sm font-medium text-emerald-300">Ready for routing</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Activation makes this supplier eligible for matching immediately. Save as draft if verification is still pending.</p>
+                </div>
+              </section>
+            )}
+          </CardContent>
+
+          <footer className="flex flex-col-reverse gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
+            <Button type="button" variant="ghost" onClick={() => submit("save_draft")} disabled={loading} className="h-11 normal-case tracking-normal sm:w-auto">
+              {loading ? <Loader2 className="animate-spin" /> : <Save />}
+              Save draft
+            </Button>
+            <div className="flex gap-2">
+              {step > 0 && <Button type="button" variant="outline" onClick={() => { setErrors({}); setStep((current) => current - 1) }} disabled={loading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none"><ChevronLeft /> Back</Button>}
+              {step < STEPS.length - 1 ? (
+                <Button type="button" variant="orange" onClick={continueToNextStep} disabled={loading || optionsLoading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none">Continue <ChevronRight /></Button>
+              ) : (
+                <Button type="button" variant="orange" onClick={() => submit("activate")} disabled={loading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none">{loading ? <Loader2 className="animate-spin" /> : <Send />} Create and activate</Button>
+              )}
             </div>
-          </Card>
-        </form>
+          </footer>
+        </Card>
       </div>
     </PageTransition>
   )
