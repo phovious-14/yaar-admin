@@ -53,6 +53,24 @@ import {
   SelectValue
 } from "@/components/ui/select"
 
+function normalizeProduct(value: string) {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .split(" ")
+    .filter(Boolean)
+    .map(token => token.length > 3 && token.endsWith("s") && !token.endsWith("ss") ? token.slice(0, -1) : token)
+}
+
+function distanceKm(start: { latitude: number; longitude: number }, end: { latitude: number; longitude: number }) {
+  const radians = (degrees: number) => degrees * Math.PI / 180
+  const latitudeDelta = radians(end.latitude - start.latitude)
+  const longitudeDelta = radians(end.longitude - start.longitude)
+  const a = Math.sin(latitudeDelta / 2) ** 2
+    + Math.cos(radians(start.latitude)) * Math.cos(radians(end.latitude)) * Math.sin(longitudeDelta / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(a))
+}
+
 export default function InquiryDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const resolvedParams = use(params)
@@ -318,15 +336,26 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
     }
   }
 
-  // Filter matching suppliers list locally
+  // Manual routing follows the same product and GPS eligibility rules as automation.
+  const inquiryGps = detail?.inquiry.metadata_json?.gps
   const filteredSuppliers = suppliers.filter(s => {
-    const matchesSearch = s.shop_name.toLowerCase().includes(supplierSearch.toLowerCase()) ||
-                          s.products.some(p => p.toLowerCase().includes(supplierSearch.toLowerCase()))
-    const matchesCategory = !supplierCategoryFilter || 
-                            s.categories.some(c => c.toLowerCase().includes(supplierCategoryFilter.toLowerCase()))
-    const matchesLocation = !supplierLocationFilter || 
-                            s.location.toLowerCase().includes(supplierLocationFilter.toLowerCase())
-    return matchesSearch && matchesCategory && matchesLocation
+    const searchTokens = normalizeProduct(supplierSearch)
+    const searchableProducts = s.products.map(product => normalizeProduct(product))
+    const matchesSearch = searchTokens.length === 0
+      || s.shop_name.toLowerCase().includes(supplierSearch.toLowerCase())
+      || searchableProducts.some(productTokens => searchTokens.every(token => productTokens.includes(token)))
+    const matchesCategory = searchTokens.length > 0 || !supplierCategoryFilter ||
+      s.categories.some(c => c.toLowerCase().includes(supplierCategoryFilter.toLowerCase()))
+    const matchesLocation = !supplierLocationFilter ||
+      (s.location || "").toLowerCase().includes(supplierLocationFilter.toLowerCase())
+    const withinServiceRadius = Boolean(
+      inquiryGps?.latitude != null
+      && inquiryGps?.longitude != null
+      && s.gps?.latitude != null
+      && s.gps?.longitude != null
+      && distanceKm(inquiryGps, s.gps) <= (s.service_radius_km || 50),
+    )
+    return matchesSearch && matchesCategory && matchesLocation && withinServiceRadius
   })
 
   // Select / deselect suppliers
@@ -766,7 +795,7 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                             <div className="text-[10px] text-muted-foreground mt-0.5 font-bold uppercase tracking-wider flex items-center gap-1.5">
                               <span>{supp.location}</span>
                               <span className="text-border">•</span>
-                              <span className="text-[#f97316]">Score: {supp.response_score}%</span>
+                              <span className="text-[#f97316]">{inquiryGps && supp.gps ? `${distanceKm(inquiryGps, supp.gps).toFixed(1)} km` : "GPS unavailable"}</span>
                             </div>
                           </div>
                         </div>

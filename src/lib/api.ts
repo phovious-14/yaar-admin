@@ -103,6 +103,11 @@ export interface Supplier {
   verification_status: string
   onboarding_status?: string
   business_type?: string | null
+  gps?: {
+    latitude: number
+    longitude: number
+  } | null
+  service_radius_km?: number
 }
 
 export interface SupplierOnboardingOptions {
@@ -126,6 +131,12 @@ export interface CreateSupplierPayload {
   shop_name: string
   contact_name?: string | null
   location?: string | null
+  gps?: {
+    latitude: number
+    longitude: number
+    accuracy?: number
+  } | null
+  service_radius_km: number
   business_type?: string | null
   gstin?: string | null
   product_ids: string[]

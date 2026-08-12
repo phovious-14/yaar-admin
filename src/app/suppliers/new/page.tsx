@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import {
   ArrowLeft,
@@ -30,6 +31,9 @@ import {
   type SupplierOnboardingOptions,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import type { SupplierCoordinates } from "@/components/supplier-location-picker"
+
+const SupplierLocationPicker = dynamic(() => import("@/components/supplier-location-picker"), { ssr: false })
 
 const STEPS = [
   { title: "Business", description: "Contact and identity" },
@@ -37,7 +41,7 @@ const STEPS = [
   { title: "Review", description: "Delivery and activation" },
 ]
 
-type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "businessType" | "products" | "server", string>>
+type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "gps" | "businessType" | "products" | "server", string>>
 
 function normalizePhoneForApi(value: string) {
   const digits = value.replace(/\D/g, "")
@@ -61,6 +65,8 @@ export default function NewSupplierPage() {
   const [shopName, setShopName] = useState("")
   const [contactName, setContactName] = useState("")
   const [location, setLocation] = useState("")
+  const [gps, setGps] = useState<SupplierCoordinates | null>(null)
+  const [serviceRadiusKm, setServiceRadiusKm] = useState(50)
   const [businessType, setBusinessType] = useState("")
   const [gstin, setGstin] = useState("")
   const [productSearch, setProductSearch] = useState("")
@@ -160,6 +166,7 @@ export default function NewSupplierPage() {
       }
       if (!shopName.trim()) nextErrors.shopName = "Enter the business name"
       if (!location.trim()) nextErrors.location = "Enter the primary city"
+      if (!gps) nextErrors.gps = "Pin the supplier's exact shop location"
       if (!businessType) nextErrors.businessType = "Choose the supplier type"
     }
     if (targetStep === 1 && selectedProductIds.length + customProducts.length === 0) {
@@ -179,6 +186,8 @@ export default function NewSupplierPage() {
     shop_name: shopName.trim(),
     contact_name: contactName.trim() || null,
     location: location.trim() || null,
+    gps,
+    service_radius_km: serviceRadiusKm,
     business_type: businessType || null,
     gstin: gstin.trim().toUpperCase() || null,
     product_ids: selectedProductIds,
@@ -338,6 +347,18 @@ export default function NewSupplierPage() {
                     <FieldError message={errors.location} />
                   </div>
 
+                  <div className="space-y-3 md:col-span-2">
+                    <SupplierLocationPicker
+                      value={gps}
+                      onChange={(coordinates) => {
+                        setGps(coordinates)
+                        clearError("gps")
+                      }}
+                      disabled={loading}
+                    />
+                    <FieldError message={errors.gps} />
+                  </div>
+
                   <div className="space-y-2 md:col-span-2">
                     <span className="text-sm font-medium">Business type <span className="text-primary">*</span></span>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" role="radiogroup" aria-label="Business type">
@@ -462,6 +483,7 @@ export default function NewSupplierPage() {
                   <div><dt className="text-xs text-muted-foreground">Business</dt><dd className="mt-1 text-sm font-semibold">{shopName}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 text-sm font-semibold">{normalizePhoneForApi(phone)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Primary city</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{location}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Verified shop pin</dt><dd className="mt-1 text-sm font-semibold">{gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : "Not selected"}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
                   <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{[...selectedProducts.map((product) => product.name), ...customProducts].map((product) => <Badge key={product} variant="zinc" className="normal-case tracking-normal">{product}</Badge>)}</dd></div>
                 </dl>
@@ -476,13 +498,32 @@ export default function NewSupplierPage() {
                 </div>
 
                 {deliveryAvailable && (
-                  <div className="space-y-2">
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <label htmlFor="service-radius" className="text-sm font-medium">Service radius</label>
+                        <span className="text-sm font-semibold text-primary">{serviceRadiusKm} km</span>
+                      </div>
+                      <input
+                        id="service-radius"
+                        type="range"
+                        min="5"
+                        max="200"
+                        step="5"
+                        value={serviceRadiusKm}
+                        onChange={(event) => setServiceRadiusKm(Number(event.target.value))}
+                        className="w-full accent-orange-500"
+                      />
+                      <p className="text-xs text-muted-foreground">Only buyers inside this distance from the verified shop pin are eligible.</p>
+                    </div>
+                    <div className="space-y-2">
                     <label htmlFor="service-city" className="text-sm font-medium">Additional cities served <span className="text-muted-foreground">(optional)</span></label>
                     <div className="flex gap-2">
                       <Input id="service-city" value={cityInput} onChange={(event) => setCityInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === ",") { event.preventDefault(); addCity() } }} placeholder="Add a city" className="h-11 text-sm" />
                       <Button type="button" variant="outline" onClick={addCity} className="h-11 normal-case tracking-normal"><Plus /> Add</Button>
                     </div>
                     {citiesServed.length > 0 && <div className="flex flex-wrap gap-2 pt-1">{citiesServed.map((city) => <Badge key={city} variant="outline" className="gap-1 normal-case tracking-normal">{city}<button type="button" onClick={() => setCitiesServed((current) => current.filter((item) => item !== city))} aria-label={`Remove ${city}`}><X className="h-3 w-3" /></button></Badge>)}</div>}
+                    </div>
                   </div>
                 )}
 

@@ -1,4 +1,16 @@
+@import "leaflet/dist/leaflet.css";
 @import "tailwindcss";
+
+.yaar-map-pin span {
+  display: block;
+  width: 28px;
+  height: 28px;
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 0;
+  background: #ff5a1f;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
+  transform: rotate(-45deg);
+}
 
 @theme {
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
