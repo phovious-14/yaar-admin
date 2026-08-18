@@ -17,7 +17,8 @@ import {
   Coins,
   GitBranch,
   Mail,
-  Headphones
+  Headphones,
+  Route
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -108,7 +109,10 @@ export default function Sidebar() {
     },
     { name: "Credit System", href: "/credits", icon: Coins },
     ...(environment === "production"
-      ? [{ name: "Email Campaigns", href: "/email-campaigns", icon: Mail }]
+      ? [
+          { name: "Test Routing", href: "/whatsapp-routing", icon: Route },
+          { name: "Email Campaigns", href: "/email-campaigns", icon: Mail },
+        ]
       : []),
   ]
 
@@ -318,10 +322,16 @@ export default function Sidebar() {
               <span>Credit System</span>
             </DropdownMenuItem>
             {environment === "production" && (
-              <DropdownMenuItem onClick={() => router.push("/email-campaigns")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
-                <Mail size={14} />
-                <span>Email Campaigns</span>
-              </DropdownMenuItem>
+              <>
+                <DropdownMenuItem onClick={() => router.push("/whatsapp-routing")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
+                  <Route size={14} />
+                  <span>Test Routing</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => router.push("/email-campaigns")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
+                  <Mail size={14} />
+                  <span>Email Campaigns</span>
+                </DropdownMenuItem>
+              </>
             )}
             <DropdownMenuSeparator className="bg-white/5" />
             <DropdownMenuItem onClick={switchEnvironment} className="text-amber-300 focus:bg-amber-500/20 focus:text-amber-200 gap-2">

@@ -147,6 +147,31 @@ export interface CreateSupplierPayload {
   action: "save_draft" | "activate"
 }
 
+export interface WhatsAppRoutingRule {
+  id: string
+  country_code: string
+  national_number: string
+  phone_e164: string
+  target_environment: "staging"
+  label: string | null
+  notes: string | null
+  enabled: boolean
+  expired: boolean
+  effective: boolean
+  expires_at: string | null
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface WhatsAppRoutingSettings {
+  source_environment: "production"
+  target_environment: "staging"
+  staging_webhook_configured: boolean
+  cache_ttl_seconds: number
+  active_count: number
+  items: WhatsAppRoutingRule[]
+}
+
 export interface SupplierDetail {
   supplier: {
     id: string
@@ -591,6 +616,61 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ enabled }),
     });
+  },
+
+  async getWhatsAppRoutingSettings(): Promise<WhatsAppRoutingSettings> {
+    return apiRequest<WhatsAppRoutingSettings>("/admin/api/settings/whatsapp-routing")
+  },
+
+  async addWhatsAppRoutingNumber(payload: {
+    country_code: string
+    national_number: string
+    label?: string
+    notes?: string
+    expires_at?: string | null
+  }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
+    return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>("/admin/api/settings/whatsapp-routing/numbers", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async addWhatsAppRoutingNumbersBulk(payload: {
+    country_code: string
+    numbers: string[]
+    label?: string
+    expires_at?: string | null
+  }): Promise<{ count: number; items: Array<{ status: string; rule: WhatsAppRoutingRule }> }> {
+    return apiRequest<{ count: number; items: Array<{ status: string; rule: WhatsAppRoutingRule }> }>("/admin/api/settings/whatsapp-routing/bulk", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async updateWhatsAppRoutingNumber(id: string, payload: {
+    label?: string | null
+    notes?: string | null
+    enabled?: boolean
+    expires_at?: string | null
+    clear_expiry?: boolean
+  }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
+    return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>(`/admin/api/settings/whatsapp-routing/numbers/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async removeWhatsAppRoutingNumber(id: string): Promise<{ status: string; id: string }> {
+    return apiRequest<{ status: string; id: string }>(`/admin/api/settings/whatsapp-routing/numbers/${id}`, {
+      method: "DELETE",
+    })
+  },
+
+  async checkWhatsAppRoutingNumber(countryCode: string, nationalNumber: string): Promise<{ phone_e164: string; target_environment: "staging" | "production" }> {
+    return apiRequest<{ phone_e164: string; target_environment: "staging" | "production" }>("/admin/api/settings/whatsapp-routing/check", {
+      method: "POST",
+      body: JSON.stringify({ country_code: countryCode, national_number: nationalNumber }),
+    })
   },
 
   // Credits Analytics
