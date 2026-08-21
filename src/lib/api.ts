@@ -152,13 +152,19 @@ export interface WhatsAppRoutingRule {
   country_code: string
   national_number: string
   phone_e164: string
-  target_environment: "staging"
+  target_environment: "staging" | "production"
   label: string | null
   notes: string | null
   enabled: boolean
   expired: boolean
+  expires_soon: boolean
   effective: boolean
+  routing_state: "staging" | "quarantined" | "production"
   expires_at: string | null
+  released_at: string | null
+  released_by: string | null
+  release_notes: string | null
+  status_forward_until: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -169,6 +175,8 @@ export interface WhatsAppRoutingSettings {
   staging_webhook_configured: boolean
   cache_ttl_seconds: number
   active_count: number
+  quarantined_count: number
+  expiring_soon_count: number
   items: WhatsAppRoutingRule[]
 }
 
@@ -628,6 +636,7 @@ export const api = {
     label?: string
     notes?: string
     expires_at?: string | null
+    confirm_staging_identity: boolean
   }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
     return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>("/admin/api/settings/whatsapp-routing/numbers", {
       method: "POST",
@@ -640,6 +649,7 @@ export const api = {
     numbers: string[]
     label?: string
     expires_at?: string | null
+    confirm_staging_identity: boolean
   }): Promise<{ count: number; items: Array<{ status: string; rule: WhatsAppRoutingRule }> }> {
     return apiRequest<{ count: number; items: Array<{ status: string; rule: WhatsAppRoutingRule }> }>("/admin/api/settings/whatsapp-routing/bulk", {
       method: "POST",
@@ -666,8 +676,18 @@ export const api = {
     })
   },
 
-  async checkWhatsAppRoutingNumber(countryCode: string, nationalNumber: string): Promise<{ phone_e164: string; target_environment: "staging" | "production" }> {
-    return apiRequest<{ phone_e164: string; target_environment: "staging" | "production" }>("/admin/api/settings/whatsapp-routing/check", {
+  async releaseWhatsAppRoutingNumber(id: string, payload: {
+    confirm_no_active_staging_work: boolean
+    notes: string
+  }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
+    return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async checkWhatsAppRoutingNumber(countryCode: string, nationalNumber: string): Promise<{ phone_e164: string; target_environment: "staging" | "quarantined" | "production" }> {
+    return apiRequest<{ phone_e164: string; target_environment: "staging" | "quarantined" | "production" }>("/admin/api/settings/whatsapp-routing/check", {
       method: "POST",
       body: JSON.stringify({ country_code: countryCode, national_number: nationalNumber }),
     })

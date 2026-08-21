@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { CalendarPlus, CheckCircle2, CircleOff, GitBranch, Loader2, Plus, RefreshCw, Route, Search, ShieldAlert, Trash2 } from "lucide-react"
+import { CalendarPlus, CheckCircle2, CircleOff, GitBranch, Loader2, LockKeyhole, Plus, RefreshCw, Route, Search, ShieldAlert, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
@@ -44,10 +44,14 @@ export default function WhatsAppRoutingPage() {
   const [label, setLabel] = useState("")
   const [notes, setNotes] = useState("")
   const [expiresAt, setExpiresAt] = useState(defaultExpiry)
+  const [confirmedIdentity, setConfirmedIdentity] = useState(false)
   const [removeRule, setRemoveRule] = useState<WhatsAppRoutingRule | null>(null)
+  const [releaseRule, setReleaseRule] = useState<WhatsAppRoutingRule | null>(null)
+  const [releaseNotes, setReleaseNotes] = useState("")
+  const [releaseConfirmed, setReleaseConfirmed] = useState(false)
   const [checkCountryCode, setCheckCountryCode] = useState("91")
   const [checkNumber, setCheckNumber] = useState("")
-  const [checkResult, setCheckResult] = useState<{ phone_e164: string; target_environment: "staging" | "production" } | null>(null)
+  const [checkResult, setCheckResult] = useState<{ phone_e164: string; target_environment: "staging" | "quarantined" | "production" } | null>(null)
   const [checking, setChecking] = useState(false)
 
   const load = async (notify = false) => {
@@ -76,6 +80,7 @@ export default function WhatsAppRoutingPage() {
     setLabel("")
     setNotes("")
     setExpiresAt(defaultExpiry())
+    setConfirmedIdentity(false)
     setBulkMode(false)
   }
 
@@ -87,10 +92,10 @@ export default function WhatsAppRoutingPage() {
     try {
       const expiry = expiresAt ? new Date(expiresAt).toISOString() : null
       if (bulkMode) {
-        const result = await api.addWhatsAppRoutingNumbersBulk({ country_code: countryCode, numbers, label: label.trim(), expires_at: expiry })
+        const result = await api.addWhatsAppRoutingNumbersBulk({ country_code: countryCode, numbers, label: label.trim(), expires_at: expiry, confirm_staging_identity: confirmedIdentity })
         toast.success(`${result.count} test number${result.count === 1 ? "" : "s"} routed to staging`)
       } else {
-        await api.addWhatsAppRoutingNumber({ country_code: countryCode, national_number: number, label: label.trim(), notes: notes.trim() || undefined, expires_at: expiry })
+        await api.addWhatsAppRoutingNumber({ country_code: countryCode, national_number: number, label: label.trim(), notes: notes.trim() || undefined, expires_at: expiry, confirm_staging_identity: confirmedIdentity })
         toast.success("Test number routed to staging")
       }
       setAddOpen(false)
@@ -130,11 +135,31 @@ export default function WhatsAppRoutingPage() {
     setSaving(true)
     try {
       await api.removeWhatsAppRoutingNumber(removeRule.id)
-      toast.success("Test number removed from staging routing")
+      toast.success("Test number quarantined. It will not enter production workflows.")
       setRemoveRule(null)
       await load()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not remove routing")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmRelease = async () => {
+    if (!releaseRule || !releaseConfirmed || releaseNotes.trim().length < 3) return
+    setSaving(true)
+    try {
+      await api.releaseWhatsAppRoutingNumber(releaseRule.id, {
+        confirm_no_active_staging_work: true,
+        notes: releaseNotes.trim(),
+      })
+      toast.success("Supplier number released to production")
+      setReleaseRule(null)
+      setReleaseNotes("")
+      setReleaseConfirmed(false)
+      await load()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not release the route")
     } finally {
       setSaving(false)
     }
@@ -163,8 +188,9 @@ export default function WhatsAppRoutingPage() {
         <div className="flex gap-2"><Button variant="outline" onClick={() => load(true)} disabled={loading} aria-label="Refresh routing registry"><RefreshCw className={loading ? "animate-spin" : ""} /> Refresh</Button><Button onClick={() => setAddOpen(true)}><Plus /> Add testers</Button></div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <Card className="p-5"><p className="text-[9px] font-black text-muted-foreground uppercase tracking-widest">Active test numbers</p><p className="text-3xl font-black text-foreground mt-2">{settings?.active_count ?? 0}</p></Card>
+        <Card className="p-5"><p className="text-[9px] font-black text-muted-foreground uppercase tracking-widest">Quarantined</p><p className="text-3xl font-black text-foreground mt-2">{settings?.quarantined_count ?? 0}</p><p className="text-[10px] text-muted-foreground mt-1">{settings?.expiring_soon_count ?? 0} expire within 3 days</p></Card>
         <Card className="p-5"><p className="text-[9px] font-black text-muted-foreground uppercase tracking-widest">Propagation</p><p className="text-lg font-black text-foreground mt-2">Up to {settings?.cache_ttl_seconds ?? 30}s</p></Card>
         <Card className="p-5"><p className="text-[9px] font-black text-muted-foreground uppercase tracking-widest">Staging destination</p><div className="flex items-center gap-2 mt-2">{settings?.staging_webhook_configured ? <CheckCircle2 className="text-emerald-400" size={18} /> : <ShieldAlert className="text-red-400" size={18} />}<p className="text-sm font-black text-foreground">{settings?.staging_webhook_configured ? "Configured" : "Missing URL"}</p></div></Card>
       </div>
@@ -182,7 +208,7 @@ export default function WhatsAppRoutingPage() {
       <Card className="overflow-hidden">
         <div className="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><h2 className="text-sm font-black text-foreground uppercase tracking-wider">Routing registry</h2><p className="text-[10px] text-muted-foreground mt-1">Every edit is audited. Removed records can be safely re-added later.</p></div><div className="relative sm:w-72"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search number or tester" className="pl-9" /></div></div>
         {loading ? <div className="h-56 flex items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : filteredRules.length === 0 ? <div className="h-56 flex flex-col items-center justify-center text-center px-6"><CircleOff size={28} className="text-muted-foreground mb-3" /><p className="font-black text-foreground">No routing numbers found</p><p className="text-xs text-muted-foreground mt-1">Add a tester to send their WhatsApp traffic to staging.</p></div> : (
-          <Table><TableHeader><TableRow><TableHead>Tester</TableHead><TableHead>Status</TableHead><TableHead>Expiry</TableHead><TableHead>Destination</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{filteredRules.map((rule) => <TableRow key={rule.id}><TableCell><p className="font-black text-foreground text-sm">{formatPhone(rule)}</p><p className="text-[10px] text-muted-foreground mt-1">{rule.label || "Unlabelled tester"}</p></TableCell><TableCell><Badge variant={rule.effective ? "default" : rule.expired ? "destructive" : "zinc"}>{rule.effective ? "Active" : rule.expired ? "Expired" : "Disabled"}</Badge></TableCell><TableCell className="text-[11px] text-muted-foreground">{formatDate(rule.expires_at)}</TableCell><TableCell><Badge variant="orange">Staging</Badge></TableCell><TableCell><div className="flex justify-end gap-1.5"><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Disable" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button><Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Remove ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></div></TableCell></TableRow>)}</TableBody></Table>
+          <Table><TableHeader><TableRow><TableHead>Tester</TableHead><TableHead>Status</TableHead><TableHead>Expiry</TableHead><TableHead>Destination</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{filteredRules.map((rule) => <TableRow key={rule.id}><TableCell><p className="font-black text-foreground text-sm">{formatPhone(rule)}</p><p className="text-[10px] text-muted-foreground mt-1">{rule.label || "Unlabelled tester"}</p></TableCell><TableCell><Badge variant={rule.routing_state === "staging" ? "default" : rule.routing_state === "quarantined" ? "destructive" : "zinc"}>{rule.routing_state}</Badge></TableCell><TableCell className="text-[11px] text-muted-foreground">{formatDate(rule.expires_at)}</TableCell><TableCell><Badge variant={rule.routing_state === "production" ? "default" : "orange"}>{rule.routing_state === "production" ? "Production" : rule.routing_state === "quarantined" ? "Hold" : "Staging"}</Badge></TableCell><TableCell><div className="flex justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button><Button size="sm" variant="outline" onClick={() => setReleaseRule(rule)}><LockKeyhole />Release</Button><Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : <span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>}</div></TableCell></TableRow>)}</TableBody></Table>
         )}
       </Card>
 
@@ -193,12 +219,17 @@ export default function WhatsAppRoutingPage() {
           <div><label className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">WhatsApp number{bulkMode ? "s" : ""}</label><div className="flex gap-2 mt-2"><select value={countryCode} onChange={(event) => setCountryCode(event.target.value)} className="h-9 w-24 rounded-md border border-border bg-zinc-900 px-3 text-xs font-bold text-foreground">{countryCodes.map((code) => <option key={code} value={code}>+{code}</option>)}</select>{bulkMode ? <textarea value={bulkNumbers} onChange={(event) => setBulkNumbers(event.target.value)} placeholder={"9876543210\n9123456780"} rows={5} className="flex-1 rounded-md border border-border bg-zinc-900/50 px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring" /> : <Input value={number} onChange={(event) => setNumber(event.target.value)} placeholder="9876543210" inputMode="tel" />}</div></div>
           {!bulkMode ? <div><label className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Internal notes</label><Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Device, workflow, or owner" className="mt-2" /></div> : null}
           <div><label className="text-[10px] font-black text-muted-foreground uppercase tracking-wider">Automatic expiry</label><Input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} className="mt-2" /><button type="button" onClick={() => setExpiresAt("")} className="text-[10px] font-bold text-muted-foreground hover:text-foreground mt-2">Clear expiry</button></div>
-          <DialogFooter><Button variant="outline" onClick={() => setAddOpen(false)} disabled={saving}>Cancel</Button><Button onClick={submitNumbers} disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Plus />}Route to staging</Button></DialogFooter>
+          <label className="flex items-start gap-3 rounded-md border border-border p-3 text-xs text-muted-foreground"><input type="checkbox" checked={confirmedIdentity} onChange={(event) => setConfirmedIdentity(event.target.checked)} className="mt-0.5" /><span>I confirmed these numbers belong to approved staging test identities and do not conflict with production accounts.</span></label>
+          <DialogFooter><Button variant="outline" onClick={() => setAddOpen(false)} disabled={saving}>Cancel</Button><Button onClick={submitNumbers} disabled={saving || !confirmedIdentity}>{saving ? <Loader2 className="animate-spin" /> : <Plus />}Route to staging</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!removeRule} onOpenChange={(open) => { if (!open) setRemoveRule(null) }}>
-        <DialogContent><DialogHeader><DialogTitle>Remove staging route?</DialogTitle><DialogDescription>{removeRule ? `${formatPhone(removeRule)} will return to production routing after the cache refreshes.` : ""}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setRemoveRule(null)} disabled={saving}>Cancel</Button><Button variant="destructive" onClick={confirmRemove} disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Trash2 />}Remove route</Button></DialogFooter></DialogContent>
+        <DialogContent><DialogHeader><DialogTitle>Quarantine test number?</DialogTitle><DialogDescription>{removeRule ? `${formatPhone(removeRule)} will stop reaching staging and will not enter production workflows.` : ""}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setRemoveRule(null)} disabled={saving}>Cancel</Button><Button variant="destructive" onClick={confirmRemove} disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Trash2 />}Quarantine</Button></DialogFooter></DialogContent>
+      </Dialog>
+
+      <Dialog open={!!releaseRule} onOpenChange={(open) => { if (!open) { setReleaseRule(null); setReleaseNotes(""); setReleaseConfirmed(false) } }}>
+        <DialogContent><DialogHeader><DialogTitle>Release supplier to production?</DialogTitle><DialogDescription>The production supplier must already be onboarded, active, and approved. Delivery statuses will continue syncing to staging for seven days.</DialogDescription></DialogHeader><Input value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} placeholder="Reason and production onboarding reference" /><label className="flex items-start gap-3 rounded-md border border-border p-3 text-xs text-muted-foreground"><input type="checkbox" checked={releaseConfirmed} onChange={(event) => setReleaseConfirmed(event.target.checked)} className="mt-0.5" /><span>I verified staging has no active inquiries, quotes, or pending messages for this number.</span></label><DialogFooter><Button variant="outline" onClick={() => setReleaseRule(null)} disabled={saving}>Cancel</Button><Button onClick={confirmRelease} disabled={saving || !releaseConfirmed || releaseNotes.trim().length < 3}>{saving ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Release to production</Button></DialogFooter></DialogContent>
       </Dialog>
     </PageTransition>
   )
