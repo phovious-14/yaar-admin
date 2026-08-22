@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
 import { 
@@ -9,21 +10,17 @@ import {
   MessageCircle, 
   FileCheck, 
   Users, 
-  Calendar, 
-  TrendingUp, 
   ShieldAlert, 
   UserCheck, 
   Building,
   RefreshCw,
   Activity,
   Layers,
-  Share2,
-  LineChart,
-  ChevronRight,
-  Database
+  MapPinned,
+  Database,
 } from "lucide-react"
 import { toast } from "sonner"
-import { api, DashboardMetrics } from "@/lib/api"
+import { api, DashboardMetrics, SupplierNetwork } from "@/lib/api"
 import StatCard from "@/components/stat-card"
 import PageTransition from "@/components/page-transition"
 import { Button } from "@/components/ui/button"
@@ -31,20 +28,12 @@ import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/com
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 
-interface NetworkNode {
-  id: string;
-  label: string;
-  type: "hub" | "category" | "core";
-  x: number;
-  y: number;
-  suppliers: number;
-  sla: string;
-  connections: string[];
-}
+const SupplierNetworkMap = dynamic(() => import("@/components/supplier-network-map"), { ssr: false })
 
 export default function DashboardPage() {
   const router = useRouter()
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
+  const [supplierNetwork, setSupplierNetwork] = useState<SupplierNetwork | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   
@@ -54,9 +43,6 @@ export default function DashboardPage() {
   // Real-time chart data points (Live Ingest Timeline)
   const [liveData, setLiveData] = useState<number[]>([15, 24, 18, 30, 25, 42, 35, 48, 40, 55])
   const [liveIndicator, setLiveIndicator] = useState(false)
-
-  // Network Interaction State
-  const [hoveredNode, setHoveredNode] = useState<NetworkNode | null>(null)
 
   // System Settings State
   const [creditSystemEnabled, setCreditSystemEnabled] = useState<boolean | null>(null)
@@ -89,8 +75,9 @@ export default function DashboardPage() {
   const fetchMetrics = async (showToast = false) => {
     try {
       if (showToast) setRefreshing(true)
-      const data = await api.getDashboard()
+      const [data, network] = await Promise.all([api.getDashboard(), api.getSupplierNetwork()])
       setMetrics(data)
+      setSupplierNetwork(network)
       if (showToast) toast.success("Metrics updated successfully")
     } catch (err: any) {
       toast.error(err.message || "Failed to load dashboard metrics")
@@ -136,23 +123,6 @@ export default function DashboardPage() {
       </div>
     )
   }
-
-  // Define Network Nodes for Perspective B (Geographic GIDC Network)
-  const networkNodes: NetworkNode[] = [
-    { id: "core", label: "YAAR ORCHESTRATOR", type: "core", x: 250, y: 150, suppliers: metrics?.suppliers_onboarded || 0, sla: "100%", connections: ["vatva", "naroda", "sachin", "aji"] },
-    
-    // GIDC Hubs
-    { id: "vatva", label: "Vatva GIDC (AHD)", type: "hub", x: 100, y: 80, suppliers: 18, sla: "94% Speed", connections: ["core", "fasteners", "tools"] },
-    { id: "naroda", label: "Naroda GIDC (AHD)", type: "hub", x: 110, y: 220, suppliers: 12, sla: "88% Speed", connections: ["core", "hardware", "tools"] },
-    { id: "sachin", label: "Sachin GIDC (SRT)", type: "hub", x: 400, y: 80, suppliers: 15, sla: "91% Speed", connections: ["core", "fasteners", "bearings"] },
-    { id: "aji", label: "Aji GIDC (RJT)", type: "hub", x: 390, y: 220, suppliers: 14, sla: "96% Speed", connections: ["core", "tools", "bearings"] },
-
-    // Categories
-    { id: "fasteners", label: "Fasteners", type: "category", x: 250, y: 60, suppliers: 22, sla: "92% Yield", connections: ["vatva", "sachin"] },
-    { id: "hardware", label: "Industrial Hardware", type: "category", x: 190, y: 130, suppliers: 16, sla: "85% Yield", connections: ["naroda"] },
-    { id: "bearings", label: "Bearings", type: "category", x: 310, y: 130, suppliers: 14, sla: "89% Yield", connections: ["sachin", "aji"] },
-    { id: "tools", label: "Industrial Tools", type: "category", x: 250, y: 240, suppliers: 20, sla: "95% Yield", connections: ["vatva", "naroda", "aji"] }
-  ];
 
   // Render SVG Paths for Line Chart (Perspective C)
   const chartWidth = 500;
@@ -332,6 +302,17 @@ export default function DashboardPage() {
                   <Layers size={11} />
                   Pipeline Funnel
                 </button>
+                <button
+                  onClick={() => setActiveTabState("network")}
+                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
+                    activeTabState === "network"
+                      ? "border border-white/5 bg-white/[0.08] text-foreground shadow-inner"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <MapPinned size={11} />
+                  Supplier Map
+                </button>
               </div>
             </CardHeader>
 
@@ -436,7 +417,7 @@ export default function DashboardPage() {
                   </motion.div>
                 )}
 
-                {/* PERSPECTIVE B: GEOGRAPHIC GIDC NETWORK GRAPH */}
+                {/* PERSPECTIVE B: LIVE SUPPLIER COVERAGE MAP */}
                 {activeTabState === "network" && (
                   <motion.div
                     key="network"
@@ -444,134 +425,13 @@ export default function DashboardPage() {
                     animate={{ opacity: 1, x: 0 }}
                     exit={{ opacity: 0, x: 10 }}
                     transition={{ duration: 0.2 }}
-                    className="grid grid-cols-1 md:grid-cols-5 gap-6 items-center"
+                    className="overflow-hidden rounded-md border border-border"
                   >
-                    {/* SVG Interactive Canvas */}
-                    <div className="md:col-span-3 flex justify-center items-center py-2 bg-zinc-950/40 border border-border/80 rounded-xl relative select-none">
-                      <svg width="100%" height="280" viewBox="0 0 500 300" className="max-w-[460px]">
-                        {/* Links / Edges */}
-                        {networkNodes.map((node) => {
-                          const activeLink = hoveredNode && (hoveredNode.id === node.id || hoveredNode.connections.includes(node.id));
-                          
-                          return node.connections.map((targetId) => {
-                            const target = networkNodes.find((n) => n.id === targetId);
-                            if (!target) return null;
-
-                            return (
-                              <line
-                                key={`${node.id}-${targetId}`}
-                                x1={node.x}
-                                y1={node.y}
-                                x2={target.x}
-                                y2={target.y}
-                                stroke={activeLink ? "url(#orange-glow-gradient)" : "hsl(var(--border))"}
-                                strokeWidth={activeLink ? "2" : "1"}
-                                strokeDasharray={node.type === "core" ? "0" : "4,4"}
-                                className="transition-all duration-300 animate-[dash_10s_linear_infinite]"
-                              />
-                            );
-                          });
-                        })}
-
-                        {/* Defs for active glowing edges */}
-                        <defs>
-                          <linearGradient id="orange-glow-gradient" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stopColor="#f97316" stopOpacity="0.8" />
-                            <stop offset="100%" stopColor="#ea580c" stopOpacity="1" />
-                          </linearGradient>
-                        </defs>
-
-                        {/* Nodes */}
-                        {networkNodes.map((node) => {
-                          const isHovered = hoveredNode?.id === node.id;
-                          const isConnected = hoveredNode?.connections.includes(node.id);
-                          const isActive = isHovered || isConnected;
-
-                          let fill = "hsl(var(--card))";
-                          let stroke = "hsl(var(--border))";
-                          let radius = 7;
-
-                          if (node.type === "core") {
-                            fill = "hsl(var(--primary))";
-                            stroke = "#ffffff";
-                            radius = 11;
-                          } else if (node.type === "hub") {
-                            fill = "hsl(var(--card))";
-                            stroke = "hsl(var(--primary) / 0.8)";
-                            radius = 8;
-                          } else if (node.type === "category") {
-                            fill = "#1c1917";
-                            stroke = "#a8a29e";
-                            radius = 6;
-                          }
-
-                          return (
-                            <g
-                              key={node.id}
-                              className="cursor-pointer"
-                              onMouseEnter={() => setHoveredNode(node)}
-                              onMouseLeave={() => setHoveredNode(null)}
-                            >
-                              <circle
-                                cx={node.x}
-                                cy={node.y}
-                                r={radius + (isActive ? 3 : 0)}
-                                fill={isActive ? "#f97316" : fill}
-                                stroke={isHovered ? "#ffffff" : stroke}
-                                strokeWidth="2"
-                                className="transition-all duration-200"
-                              />
-                              <text
-                                x={node.x}
-                                y={node.y - (radius + 6)}
-                                textAnchor="middle"
-                                className={`font-sans font-black tracking-wide text-[9px] transition-all uppercase duration-200 ${
-                                  isActive ? "fill-primary font-bold scale-105" : "fill-zinc-400"
-                                }`}
-                              >
-                                {node.label}
-                              </text>
-                            </g>
-                          );
-                        })}
-                      </svg>
-
-                      {/* Floating Detail Tooltip */}
-                      <div className="absolute bottom-3 left-3 glass-panel text-white rounded-lg p-2.5 border border-white/5 text-[10px] space-y-0.5 shadow-md min-w-[130px] font-mono">
-                        <div className="text-[8px] text-zinc-500 uppercase tracking-widest font-bold">Node Inspector</div>
-                        {hoveredNode ? (
-                          <>
-                            <div className="font-bold text-[#f97316] uppercase text-[11px] tracking-tight">{hoveredNode.label}</div>
-                            <div>Capacity: {hoveredNode.suppliers} Suppliers</div>
-                            <div>Performance: {hoveredNode.sla}</div>
-                          </>
-                        ) : (
-                          <div className="text-zinc-400 italic">Hover a node to view connection integrity</div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Network Text Context Column */}
-                    <div className="md:col-span-2 space-y-4 pr-2">
-                      <div className="space-y-1">
-                        <Badge variant="orange" className="text-[9px] font-black tracking-widest uppercase px-2 py-0.5">Network Topology</Badge>
-                        <h3 className="text-foreground font-black text-base uppercase tracking-tight mt-1">GIDC Routing & Connections</h3>
-                      </div>
-                      <p className="text-xs text-muted-foreground leading-relaxed">
-                        This view graphs the active routing relations. Lines map the geographical GIDC clusters (Ahmedabad, Surat, Rajkot hubs) to the product categories they supply.
-                      </p>
-                      <Separator className="bg-border" />
-                      <div className="space-y-1.5 text-xs">
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Total Routing Edges:</span>
-                          <span className="font-black text-foreground">32 Active Channels</span>
-                        </div>
-                        <div className="flex justify-between">
-                          <span className="text-muted-foreground">Densest Hub:</span>
-                          <span className="font-black text-[#f97316]">Vatva GIDC</span>
-                        </div>
-                      </div>
-                    </div>
+                    {supplierNetwork ? (
+                      <SupplierNetworkMap network={supplierNetwork} />
+                    ) : (
+                      <div className="flex h-[420px] items-center justify-center text-sm text-muted-foreground">Loading supplier coverage...</div>
+                    )}
                   </motion.div>
                 )}
 

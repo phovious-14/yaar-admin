@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import L from "leaflet"
 import { LocateFixed } from "lucide-react"
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet"
+import { Circle, MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet"
 
 export type SupplierCoordinates = {
   latitude: number
@@ -14,6 +14,8 @@ export type SupplierCoordinates = {
 type Props = {
   value: SupplierCoordinates | null
   onChange: (coordinates: SupplierCoordinates) => void
+  radiusKm?: number
+  onRadiusChange?: (radiusKm: number) => void
   disabled?: boolean
 }
 
@@ -28,15 +30,17 @@ function MapClickHandler({ onChange }: Pick<Props, "onChange">) {
   return null
 }
 
-function MapPositionSync({ value }: { value: SupplierCoordinates | null }) {
+function MapPositionSync({ value, radiusKm }: { value: SupplierCoordinates | null; radiusKm: number }) {
   const map = useMap()
   useEffect(() => {
-    if (value) map.setView([value.latitude, value.longitude], Math.max(map.getZoom(), 15))
-  }, [map, value])
+    if (!value) return
+    const bounds = L.latLng(value.latitude, value.longitude).toBounds(Math.max(500, radiusKm * 2000))
+    map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 })
+  }, [map, radiusKm, value])
   return null
 }
 
-export default function SupplierLocationPicker({ value, onChange, disabled }: Props) {
+export default function SupplierLocationPicker({ value, onChange, radiusKm = 50, onRadiusChange, disabled }: Props) {
   const [locating, setLocating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const markerIcon = useMemo(
@@ -97,19 +101,26 @@ export default function SupplierLocationPicker({ value, onChange, disabled }: Pr
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <MapClickHandler onChange={onChange} />
-          <MapPositionSync value={value} />
+          <MapPositionSync value={value} radiusKm={radiusKm} />
           {value ? (
-            <Marker
-              position={[value.latitude, value.longitude]}
-              icon={markerIcon}
-              draggable={!disabled}
-              eventHandlers={{
-                dragend(event) {
-                  const position = event.target.getLatLng()
-                  onChange({ latitude: position.lat, longitude: position.lng })
-                },
-              }}
-            />
+            <>
+              <Circle
+                center={[value.latitude, value.longitude]}
+                radius={radiusKm * 1000}
+                pathOptions={{ color: "#f97316", fillColor: "#f97316", fillOpacity: 0.11, weight: 2 }}
+              />
+              <Marker
+                position={[value.latitude, value.longitude]}
+                icon={markerIcon}
+                draggable={!disabled}
+                eventHandlers={{
+                  dragend(event) {
+                    const position = event.target.getLatLng()
+                    onChange({ latitude: position.lat, longitude: position.lng })
+                  },
+                }}
+              />
+            </>
           ) : null}
         </MapContainer>
       </div>
@@ -120,6 +131,42 @@ export default function SupplierLocationPicker({ value, onChange, disabled }: Pr
         {value ? <span className="font-mono text-muted-foreground">{value.latitude.toFixed(6)}, {value.longitude.toFixed(6)}</span> : null}
       </div>
       {error ? <p className="text-sm text-red-400" role="alert">{error}</p> : null}
+      {onRadiusChange ? (
+        <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-[1fr_110px] sm:items-end">
+          <label className="block">
+            <span className="flex items-center justify-between gap-3 text-sm font-medium">
+              Service radius
+              <span className="text-xs font-semibold text-primary">{radiusKm} km</span>
+            </span>
+            <input
+              type="range"
+              min="1"
+              max="200"
+              step="1"
+              value={radiusKm}
+              onChange={(event) => onRadiusChange(Number(event.target.value))}
+              disabled={disabled}
+              className="mt-3 h-2 w-full cursor-pointer accent-[#f97316] disabled:opacity-50"
+              aria-label="Supplier service radius in kilometres"
+            />
+          </label>
+          <label className="text-xs text-muted-foreground">
+            Exact radius
+            <div className="mt-1 flex h-10 overflow-hidden rounded-md border border-border bg-zinc-900/40">
+              <input
+                type="number"
+                min="1"
+                max="500"
+                value={radiusKm}
+                onChange={(event) => onRadiusChange(Math.max(1, Math.min(500, Number(event.target.value) || 1)))}
+                disabled={disabled}
+                className="min-w-0 flex-1 bg-transparent px-3 text-sm text-foreground outline-none"
+              />
+              <span className="flex items-center border-l border-border px-2 text-xs">km</span>
+            </div>
+          </label>
+        </div>
+      ) : null}
     </div>
   )
 }

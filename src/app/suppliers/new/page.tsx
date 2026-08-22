@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
+import GooglePlaceImport from "@/components/google-place-import"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -30,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   api,
   type CreateSupplierPayload,
+  type SupplierPlace,
   type SupplierOnboardingOptions,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -69,7 +71,14 @@ export default function NewSupplierPage() {
   const [selectedTesterId, setSelectedTesterId] = useState("")
   const [shopName, setShopName] = useState("")
   const [contactName, setContactName] = useState("")
+  const [googleMapsUrl, setGoogleMapsUrl] = useState("")
+  const [resolvedPlace, setResolvedPlace] = useState<SupplierPlace | null>(null)
+  const [address, setAddress] = useState("")
+  const [area, setArea] = useState("")
   const [location, setLocation] = useState("")
+  const [stateName, setStateName] = useState("")
+  const [postalCode, setPostalCode] = useState("")
+  const [placeCountryCode, setPlaceCountryCode] = useState("IN")
   const [gps, setGps] = useState<SupplierCoordinates | null>(null)
   const [serviceRadiusKm, setServiceRadiusKm] = useState(50)
   const [businessType, setBusinessType] = useState("")
@@ -205,6 +214,20 @@ export default function NewSupplierPage() {
     location: location.trim() || null,
     gps,
     service_radius_km: serviceRadiusKm,
+    place: gps ? {
+      ...(resolvedPlace || { provider: "manual" }),
+      source_url: googleMapsUrl.trim() || resolvedPlace?.source_url || null,
+      maps_url: resolvedPlace?.maps_url || null,
+      display_name: shopName.trim() || resolvedPlace?.display_name || null,
+      formatted_address: address.trim() || resolvedPlace?.formatted_address || null,
+      area: area.trim() || null,
+      city: location.trim() || null,
+      state: stateName.trim() || null,
+      postal_code: postalCode.trim() || null,
+      country_code: placeCountryCode || null,
+      latitude: gps.latitude,
+      longitude: gps.longitude,
+    } : null,
     business_type: businessType || null,
     gstin: gstin.trim().toUpperCase() || null,
     product_ids: selectedProductIds,
@@ -360,6 +383,27 @@ export default function NewSupplierPage() {
                   </div>
                 )}
 
+                <GooglePlaceImport
+                  value={googleMapsUrl}
+                  onChange={setGoogleMapsUrl}
+                  place={resolvedPlace}
+                  disabled={loading}
+                  onResolved={(place) => {
+                    setResolvedPlace(place)
+                    setGoogleMapsUrl(place.source_url || place.maps_url || googleMapsUrl)
+                    if (!shopName.trim() && place.display_name) setShopName(place.display_name)
+                    if (place.formatted_address) setAddress(place.formatted_address)
+                    if (place.area) setArea(place.area)
+                    if (place.city) { setLocation(place.city); clearError("location") }
+                    if (place.state) setStateName(place.state)
+                    if (place.postal_code) setPostalCode(place.postal_code)
+                    if (place.country_code) setPlaceCountryCode(place.country_code)
+                    setGps({ latitude: place.latitude, longitude: place.longitude })
+                    clearError("gps")
+                    clearError("shopName")
+                  }}
+                />
+
                 <div className="grid gap-5 md:grid-cols-2">
                   <div className="space-y-2">
                     <label htmlFor="supplier-phone" className="text-sm font-medium">WhatsApp number <span className="text-primary">*</span></label>
@@ -397,15 +441,37 @@ export default function NewSupplierPage() {
                     <Input id="contact-name" autoComplete="name" value={contactName} onChange={(event) => setContactName(event.target.value)} placeholder="Rajesh Shah" className="h-12 text-sm" disabled={loading} />
                   </div>
 
+                  <div className="space-y-2 md:col-span-2">
+                    <label htmlFor="shop-address" className="text-sm font-medium">Shop address</label>
+                    <Input id="shop-address" autoComplete="street-address" value={address} onChange={(event) => setAddress(event.target.value)} placeholder="Building, street, industrial estate" className="h-12 text-sm" disabled={loading} />
+                  </div>
+
                   <div className="space-y-2">
-                    <label htmlFor="primary-city" className="text-sm font-medium">Primary city <span className="text-primary">*</span></label>
+                    <label htmlFor="shop-area" className="text-sm font-medium">Area</label>
+                    <Input id="shop-area" value={area} onChange={(event) => setArea(event.target.value)} placeholder="Vatva GIDC" className="h-12 text-sm" disabled={loading} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="primary-city" className="text-sm font-medium">City <span className="text-primary">*</span></label>
                     <Input id="primary-city" autoComplete="address-level2" value={location} onChange={(event) => { setLocation(event.target.value); clearError("location") }} placeholder="Ahmedabad" className={cn("h-12 text-sm", errors.location && "border-red-500")} disabled={loading} />
                     <FieldError message={errors.location} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="shop-state" className="text-sm font-medium">State</label>
+                    <Input id="shop-state" autoComplete="address-level1" value={stateName} onChange={(event) => setStateName(event.target.value)} placeholder="Gujarat" className="h-12 text-sm" disabled={loading} />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label htmlFor="shop-pincode" className="text-sm font-medium">Pincode</label>
+                    <Input id="shop-pincode" inputMode="numeric" autoComplete="postal-code" value={postalCode} onChange={(event) => setPostalCode(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="382445" className="h-12 text-sm" disabled={loading} />
                   </div>
 
                   <div className="space-y-3 md:col-span-2">
                     <SupplierLocationPicker
                       value={gps}
+                      radiusKm={serviceRadiusKm}
+                      onRadiusChange={setServiceRadiusKm}
                       onChange={(coordinates) => {
                         setGps(coordinates)
                         clearError("gps")
@@ -580,8 +646,9 @@ export default function NewSupplierPage() {
                 <dl className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-2">
                   <div><dt className="text-xs text-muted-foreground">Business</dt><dd className="mt-1 text-sm font-semibold">{shopName}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 text-sm font-semibold">{normalizePhoneForApi(phone, countryCode)}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Primary city</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{location}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Shop area</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{[area, location, postalCode].filter(Boolean).join(", ")}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Verified shop pin</dt><dd className="mt-1 text-sm font-semibold">{gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : "Not selected"}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Matching radius</dt><dd className="mt-1 text-sm font-semibold">{serviceRadiusKm} km</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
                   <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{selectedProducts.map((product) => <Badge key={product.id} variant="zinc" className="normal-case tracking-normal">{product.name} · {Object.values(productCapabilities[product.id] || {}).filter((values) => values.length > 0).length} capabilities</Badge>)}</dd></div>
                 </dl>

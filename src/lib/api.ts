@@ -113,6 +113,26 @@ export interface Supplier {
   } | null
   service_radius_km?: number
   can_remove?: boolean
+  place?: SupplierPlace | null
+}
+
+export interface SupplierPlace {
+  id?: string | null
+  provider: string
+  provider_place_id?: string | null
+  source_url?: string | null
+  maps_url?: string | null
+  display_name?: string | null
+  formatted_address?: string | null
+  area?: string | null
+  city?: string | null
+  state?: string | null
+  postal_code?: string | null
+  country_code?: string | null
+  latitude: number
+  longitude: number
+  service_radius_km?: number
+  resolved_by?: "places_api" | "url_coordinates"
 }
 
 export interface SupplierOnboardingOptions {
@@ -165,6 +185,7 @@ export interface CreateSupplierPayload {
     accuracy?: number
   } | null
   service_radius_km: number
+  place?: SupplierPlace | null
   business_type?: string | null
   gstin?: string | null
   product_ids: string[]
@@ -287,6 +308,7 @@ export interface SupplierDetail {
     is_active: boolean
     notes: string | null
     metadata_json: Record<string, any>
+    place?: SupplierPlace | null
   }
   offerings: SupplierProductOffering[]
   inquiry_history: Array<{
@@ -415,6 +437,28 @@ export interface DashboardMetrics {
   total_current_quotes: number
   routing_yield_percent: number
   quote_response_percent: number
+}
+
+export interface SupplierNetwork {
+  summary: {
+    total_suppliers: number
+    mapped_suppliers: number
+    unmapped_suppliers: number
+    active_mapped_suppliers: number
+    inactive_mapped_suppliers: number
+    average_radius_km: number
+  }
+  suppliers: Array<{
+    id: string
+    shop_name: string
+    is_active: boolean
+    verification_status: string
+    product_count: number
+    delivery_available: boolean
+    response_score: number
+    place: SupplierPlace
+  }>
+  refreshed_at: string
 }
 
 export interface CreditTransaction {
@@ -546,6 +590,10 @@ export const api = {
     return apiRequest<DashboardMetrics>("/admin/api/dashboard");
   },
 
+  async getSupplierNetwork(): Promise<SupplierNetwork> {
+    return apiRequest<SupplierNetwork>("/admin/api/supplier-network")
+  },
+
   // Inquiries
   async getInquiries(params?: Record<string, any>): Promise<Inquiry[]> {
     const query = params
@@ -629,6 +677,13 @@ export const api = {
 
   async getSupplierOnboardingOptions(): Promise<SupplierOnboardingOptions> {
     return apiRequest<SupplierOnboardingOptions>("/admin/api/supplier-onboarding/options")
+  },
+
+  async resolveGoogleMapsPlace(url: string): Promise<SupplierPlace> {
+    return apiRequest<SupplierPlace>("/admin/api/places/resolve-google-maps", {
+      method: "POST",
+      body: JSON.stringify({ url }),
+    })
   },
 
   async createSupplier(payload: CreateSupplierPayload): Promise<{

@@ -12,6 +12,25 @@
   transform: rotate(-45deg);
 }
 
+.yaar-network-marker span {
+  align-items: center;
+  border: 2px solid white;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 35%);
+  display: flex;
+  height: 24px;
+  justify-content: center;
+  transform: rotate(-45deg);
+  width: 24px;
+}
+
+.yaar-network-marker i {
+  background: white;
+  border-radius: 999px;
+  height: 6px;
+  width: 6px;
+}
+
 @theme {
   --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
   --color-border: hsl(var(--border));

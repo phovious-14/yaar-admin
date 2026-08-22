@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState, use } from "react"
+import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import { 
   ArrowLeft, 
@@ -8,10 +9,13 @@ import {
   RefreshCw, 
   CheckCircle, 
   XCircle,
-  PackageCheck
+  PackageCheck,
+  MapPin,
 } from "lucide-react"
 import { toast } from "sonner"
-import { api, SupplierDetail, SupplierProductOffering } from "@/lib/api"
+import { api, SupplierDetail, SupplierPlace, SupplierProductOffering } from "@/lib/api"
+import type { SupplierCoordinates } from "@/components/supplier-location-picker"
+import GooglePlaceImport from "@/components/google-place-import"
 import StatusBadge from "@/components/status-badge"
 import PageTransition from "@/components/page-transition"
 import { formatDate } from "@/lib/utils"
@@ -21,6 +25,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
+
+const SupplierLocationPicker = dynamic(() => import("@/components/supplier-location-picker"), { ssr: false })
 
 export default function SupplierDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
@@ -35,7 +41,16 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
   // Form states
   const [shopName, setShopName] = useState("")
   const [contactName, setContactName] = useState("")
+  const [googleMapsUrl, setGoogleMapsUrl] = useState("")
+  const [resolvedPlace, setResolvedPlace] = useState<SupplierPlace | null>(null)
+  const [address, setAddress] = useState("")
+  const [area, setArea] = useState("")
   const [location, setLocation] = useState("")
+  const [stateName, setStateName] = useState("")
+  const [postalCode, setPostalCode] = useState("")
+  const [placeCountryCode, setPlaceCountryCode] = useState("IN")
+  const [gps, setGps] = useState<SupplierCoordinates | null>(null)
+  const [serviceRadiusKm, setServiceRadiusKm] = useState(50)
   const [categoriesText, setCategoriesText] = useState("")
   const [offerings, setOfferings] = useState<SupplierProductOffering[]>([])
   const [deliveryAvailable, setDeliveryAvailable] = useState(false)
@@ -55,6 +70,17 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       setShopName(data.supplier.shop_name || "")
       setContactName(data.supplier.contact_name || "")
       setLocation(data.supplier.location || "")
+      const place = data.supplier.place || null
+      setResolvedPlace(place)
+      setGoogleMapsUrl(place?.source_url || place?.maps_url || "")
+      setAddress(place?.formatted_address || "")
+      setArea(place?.area || "")
+      setLocation(place?.city || data.supplier.location || "")
+      setStateName(place?.state || "")
+      setPostalCode(place?.postal_code || "")
+      setPlaceCountryCode(place?.country_code || "IN")
+      setGps(place ? { latitude: place.latitude, longitude: place.longitude } : null)
+      setServiceRadiusKm(Number(place?.service_radius_km || data.supplier.metadata_json?.service_radius_km || 50))
       setCategoriesText((data.supplier.categories || []).join(", "))
       setOfferings(data.offerings || [])
       setDeliveryAvailable(data.supplier.delivery_available)
@@ -82,6 +108,22 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
         shop_name: shopName.trim() || null,
         contact_name: contactName.trim() || null,
         location: location.trim() || null,
+        gps,
+        service_radius_km: serviceRadiusKm,
+        place: gps ? {
+          ...(resolvedPlace || { provider: "manual" }),
+          source_url: googleMapsUrl.trim() || resolvedPlace?.source_url || null,
+          maps_url: resolvedPlace?.maps_url || null,
+          display_name: shopName.trim() || resolvedPlace?.display_name || null,
+          formatted_address: address.trim() || null,
+          area: area.trim() || null,
+          city: location.trim() || null,
+          state: stateName.trim() || null,
+          postal_code: postalCode.trim() || null,
+          country_code: placeCountryCode || null,
+          latitude: gps.latitude,
+          longitude: gps.longitude,
+        } : null,
         categories: categoriesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
         delivery_available: deliveryAvailable,
         cities_served: citiesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
@@ -209,17 +251,39 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Location / Base City</label>
-                  <Input
-                    type="text"
-                    value={location}
-                    onChange={(e) => setLocation(e.target.value)}
-                    className="glass-input h-9"
-                  />
+              <div className="border-t border-border pt-4">
+                <div className="mb-4 flex items-center gap-2">
+                  <MapPin className="h-4 w-4 text-primary" />
+                  <h3 className="text-xs font-black uppercase tracking-wider text-foreground">Shop location and coverage</h3>
                 </div>
-
+                <GooglePlaceImport
+                  value={googleMapsUrl}
+                  onChange={setGoogleMapsUrl}
+                  place={resolvedPlace}
+                  disabled={saving}
+                  onResolved={(place) => {
+                    setResolvedPlace(place)
+                    setGoogleMapsUrl(place.source_url || place.maps_url || googleMapsUrl)
+                    if (place.display_name) setShopName(place.display_name)
+                    if (place.formatted_address) setAddress(place.formatted_address)
+                    if (place.area) setArea(place.area)
+                    if (place.city) setLocation(place.city)
+                    if (place.state) setStateName(place.state)
+                    if (place.postal_code) setPostalCode(place.postal_code)
+                    if (place.country_code) setPlaceCountryCode(place.country_code)
+                    setGps({ latitude: place.latitude, longitude: place.longitude })
+                  }}
+                />
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className="sm:col-span-2 text-[9px] font-black uppercase tracking-wider text-muted-foreground">Shop address<Input value={address} onChange={(event) => setAddress(event.target.value)} className="mt-2 h-9 normal-case" /></label>
+                  <label className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">Area<Input value={area} onChange={(event) => setArea(event.target.value)} className="mt-2 h-9 normal-case" /></label>
+                  <label className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">City<Input value={location} onChange={(event) => setLocation(event.target.value)} className="mt-2 h-9 normal-case" /></label>
+                  <label className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">State<Input value={stateName} onChange={(event) => setStateName(event.target.value)} className="mt-2 h-9 normal-case" /></label>
+                  <label className="text-[9px] font-black uppercase tracking-wider text-muted-foreground">Pincode<Input inputMode="numeric" value={postalCode} onChange={(event) => setPostalCode(event.target.value.replace(/\D/g, "").slice(0, 10))} className="mt-2 h-9 normal-case" /></label>
+                </div>
+                <div className="mt-5">
+                  <SupplierLocationPicker value={gps} onChange={setGps} radiusKm={serviceRadiusKm} onRadiusChange={setServiceRadiusKm} disabled={saving} />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
