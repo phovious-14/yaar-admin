@@ -43,10 +43,12 @@ export interface InquiryDetail {
     shop_name: string
     phone: string
     status: string
-    sent_at: string
+    sent_at: string | null
     replied_at: string | null
     retry_count: number
     last_error: string | null
+    delivery_status: string | null
+    delivery_attempts: number
   }>
   quotes: Array<{
     quote_id: string
@@ -95,6 +97,8 @@ export interface Supplier {
   location: string
   categories: string[]
   products: string[]
+  product_ids?: string[]
+  product_keys?: string[]
   materials: string[]
   response_score: number
   quote_quality_score: number
@@ -108,6 +112,7 @@ export interface Supplier {
     longitude: number
   } | null
   service_radius_km?: number
+  can_remove?: boolean
 }
 
 export interface SupplierOnboardingOptions {
@@ -134,6 +139,10 @@ export interface SupplierOnboardingOptions {
       id: string
       name: string
       aliases: string[]
+      product_key: string
+      product_specification_id: string | null
+      schema_status: "published" | "draft" | "archived" | "missing"
+      schema_ready: boolean
     }>
   }>
 }
@@ -157,6 +166,63 @@ export interface CreateSupplierPayload {
   cities_served: string[]
   notes?: string | null
   action: "save_draft" | "activate"
+}
+
+export interface ProductSpecificationField {
+  id?: string
+  key: string
+  label: string
+  question: string
+  requirement_level: "required" | "conditional" | "optional"
+  display_order: number
+  input_type: "text" | "number" | "single_select" | "multi_select"
+  unit_type: string | null
+  options: string[]
+  aliases: Record<string, string>
+  validation: Record<string, unknown>
+  condition: Record<string, unknown>
+  allow_custom: boolean
+  allow_unknown: boolean
+  asked_from: "buyer" | "supplier" | "both"
+  is_active: boolean
+}
+
+export interface ProductSpecificationSummary {
+  id: string
+  category_key: string
+  product_key: string
+  product_name: string
+  aliases: string[]
+  status: "draft" | "published" | "archived"
+  published_version: number
+  draft_version: number | null
+  published_at: string | null
+  required_field_count: number
+  updated_at: string
+}
+
+export interface ProductSpecificationDetail extends Omit<ProductSpecificationSummary, "required_field_count"> {
+  versions: Array<{
+    id: string
+    version_number: number
+    status: "draft" | "published" | "archived"
+    product_name: string
+    aliases: string[]
+    source_summary: string | null
+    published_at: string | null
+    published_by: string | null
+    fields: ProductSpecificationField[]
+  }>
+  resources: Array<{
+    id: string
+    source_type: string
+    file_name: string | null
+    mime_type: string | null
+    source_url: string | null
+    parse_status: string
+    parse_error: string | null
+    created_at: string
+  }>
 }
 
 export interface WhatsAppRoutingRule {
@@ -392,10 +458,11 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   const csrfToken = !["GET", "HEAD", "OPTIONS"].includes(method)
     ? getCookie("admin_csrf")
     : undefined;
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const response = await fetch(absoluteUrl, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(isFormData ? {} : { "Content-Type": "application/json" }),
       ...(csrfToken ? { "X-CSRF-Token": decodeURIComponent(csrfToken) } : {}),
       ...options.headers,
     },
@@ -570,6 +637,78 @@ export const api = {
     return apiRequest<{ status: string }>(`/admin/api/suppliers/${id}/deactivate`, {
       method: "POST",
     });
+  },
+
+  async removeSupplier(id: string): Promise<{ status: string; supplier_id: string; requires_onboarding: boolean }> {
+    return apiRequest<{ status: string; supplier_id: string; requires_onboarding: boolean }>(`/admin/api/suppliers/${id}`, {
+      method: "DELETE",
+    });
+  },
+
+  async getProductSpecifications(): Promise<ProductSpecificationSummary[]> {
+    return apiRequest<ProductSpecificationSummary[]>("/admin/api/product-specifications")
+  },
+
+  async getProductSpecification(id: string): Promise<ProductSpecificationDetail> {
+    return apiRequest<ProductSpecificationDetail>(`/admin/api/product-specifications/${id}`)
+  },
+
+  async saveProductSpecificationDraft(payload: {
+    category_key: "fasteners"
+    product_key: string
+    product_name: string
+    aliases: string[]
+    fields: ProductSpecificationField[]
+    source_summary?: string | null
+  }, id?: string): Promise<{ status: string; id: string; draft_version: number }> {
+    return apiRequest(id ? `/admin/api/product-specifications/${id}/draft` : "/admin/api/product-specifications", {
+      method: id ? "PUT" : "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async publishProductSpecification(id: string): Promise<{ status: string; template: Record<string, unknown> }> {
+    return apiRequest(`/admin/api/product-specifications/${id}/publish`, { method: "POST" })
+  },
+
+  async previewProductSpecification(id: string, answers: Record<string, unknown>): Promise<{
+    template: Record<string, unknown>
+    plan: { missing_fields: string[]; next_label: string | null; question: string | null; ready: boolean }
+    prompt: Record<string, unknown> | null
+  }> {
+    return apiRequest(`/admin/api/product-specifications/${id}/preview`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    })
+  },
+
+  async seedFastenerSpecificationDrafts(): Promise<{ status: string; count: number }> {
+    return apiRequest("/admin/api/product-specifications/seed-fasteners", { method: "POST" })
+  },
+
+  async uploadProductSpecificationResource(file: File, productSpecificationId?: string): Promise<{
+    status: string
+    resource: { id: string; file_name: string; parse_status: string }
+  }> {
+    const form = new FormData()
+    form.append("file", file)
+    if (productSpecificationId) form.append("product_specification_id", productSpecificationId)
+    return apiRequest("/admin/api/product-specifications/resources", { method: "POST", body: form })
+  },
+
+  async importProductSpecificationResource(resourceId: string): Promise<{ status: string; count: number }> {
+    return apiRequest(`/admin/api/product-specifications/resources/${resourceId}/import`, { method: "POST" })
+  },
+
+  async generateProductSpecificationFromResource(resourceId: string, payload: {
+    product_key: string
+    product_name: string
+    aliases: string[]
+  }): Promise<{ status: string; id: string; draft_version: number }> {
+    return apiRequest(`/admin/api/product-specifications/resources/${resourceId}/generate-draft`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
   },
 
   // Quotes

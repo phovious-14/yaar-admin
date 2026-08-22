@@ -18,7 +18,8 @@ import {
   GitBranch,
   Mail,
   Headphones,
-  Route
+  Route,
+  ListChecks
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -107,6 +108,7 @@ export default function Sidebar() {
       badge: counts.review > 0 ? counts.review : undefined,
       badgeColor: "bg-red-500 text-white animate-pulse"
     },
+    { name: "Product Specs", href: "/product-specifications", icon: ListChecks },
     { name: "Credit System", href: "/credits", icon: Coins },
     ...(environment === "production"
       ? [

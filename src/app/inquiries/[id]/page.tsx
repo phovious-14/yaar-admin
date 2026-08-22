@@ -71,6 +71,22 @@ function distanceKm(start: { latitude: number; longitude: number }, end: { latit
   return 6371 * 2 * Math.asin(Math.sqrt(a))
 }
 
+function routeDeliveryLabel(status: string, deliveryStatus?: string | null) {
+  if (status === "sent" && deliveryStatus === "read") return "WhatsApp read"
+  if (status === "sent" && deliveryStatus === "delivered") return "WhatsApp delivered"
+  if (status === "sent" && deliveryStatus === "accepted_by_whatsapp") return "WhatsApp accepted"
+  const labels: Record<string, string> = {
+    queued: "WhatsApp queued",
+    sent: "WhatsApp sent",
+    failed: "WhatsApp failed · app active",
+    replied: "Supplier replied",
+    declined: "Supplier passed",
+    no_response: "No response",
+    expired: "Expired",
+  }
+  return labels[status] || status
+}
+
 export default function InquiryDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const router = useRouter()
   const resolvedParams = use(params)
@@ -801,8 +817,19 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
                         </div>
 
                         {alreadyRouted ? (
-                          <Badge variant="outline" className="text-[8px] font-black uppercase tracking-widest border-border text-muted-foreground">
-                            Routed ({alreadyRouted.status})
+                          <Badge
+                            variant="outline"
+                            className={cn(
+                              "text-[8px] font-black uppercase tracking-widest",
+                              alreadyRouted.status === "failed"
+                                ? "border-red-500/40 text-red-400"
+                                : alreadyRouted.status === "sent"
+                                  ? "border-emerald-500/40 text-emerald-400"
+                                  : "border-border text-muted-foreground",
+                            )}
+                            title={alreadyRouted.last_error || undefined}
+                          >
+                            {routeDeliveryLabel(alreadyRouted.status, alreadyRouted.delivery_status)}
                           </Badge>
                         ) : (
                           <Badge variant="orange" className="text-[8px] font-black uppercase tracking-widest">

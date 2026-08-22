@@ -15,7 +15,8 @@ import {
   AlertCircle,
   RefreshCw,
   Truck,
-  TrendingUp
+  TrendingUp,
+  Trash2
 } from "lucide-react"
 import { toast } from "sonner"
 import { api, Supplier } from "@/lib/api"
@@ -153,7 +154,7 @@ function SuppliersContent() {
     setConfirmDialog({
       isOpen: true,
       title: "Deactivate Supplier",
-      description: `Are you sure you want to deactivate "${supplier.shop_name}"? They will stop receiving new inquiries.`,
+      description: `Pause "${supplier.shop_name}"? Their profile and history stay saved, but they will receive no leads, WhatsApp messages, or mobile notifications until reactivated.`,
       confirmText: "Deactivate",
       type: "warning",
       action: async () => {
@@ -163,6 +164,25 @@ function SuppliersContent() {
           loadSuppliers()
         } catch (err: any) {
           toast.error(err.message || "Failed to deactivate supplier")
+        }
+      }
+    })
+  }
+
+  const handleRemove = (supplier: Supplier) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: "Remove Test Supplier",
+      description: `Permanently remove "${supplier.shop_name}" from staging? Their staging routes, quotes, and credits will be deleted. The test number stays in Test Routing, but this supplier must be onboarded again before receiving leads.`,
+      confirmText: "Remove supplier",
+      type: "danger",
+      action: async () => {
+        try {
+          await api.removeSupplier(supplier.id)
+          toast.success(`Removed test supplier "${supplier.shop_name}"`)
+          loadSuppliers()
+        } catch (err: any) {
+          toast.error(err.message || "Failed to remove test supplier")
         }
       }
     })
@@ -592,6 +612,19 @@ function SuppliersContent() {
                         size="sm"
                       >
                         Activate
+                      </Button>
+                    )}
+
+                    {supplier.can_remove && (
+                      <Button
+                        onClick={() => handleRemove(supplier)}
+                        variant="outline"
+                        size="sm"
+                        className="bg-red-950/20 text-red-400 border border-red-500/30 hover:bg-red-900/30 hover:text-red-300"
+                        title="Remove test supplier"
+                      >
+                        <Trash2 size={12} />
+                        Remove
                       </Button>
                     )}
 
