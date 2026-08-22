@@ -111,6 +111,18 @@ export interface Supplier {
 }
 
 export interface SupplierOnboardingOptions {
+  environment: "local" | "staging" | "production"
+  test_numbers_available: boolean
+  test_numbers: Array<{
+    id: string
+    country_code: string
+    national_number: string
+    phone_e164: string
+    label: string | null
+    routing_state: "staging" | "quarantined"
+    expires_at: string | null
+    selectable: boolean
+  }>
   business_types: Array<{
     id: string
     label: string

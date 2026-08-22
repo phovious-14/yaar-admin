@@ -25,6 +25,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import {
   api,
   type CreateSupplierPayload,
@@ -43,9 +44,9 @@ const STEPS = [
 
 type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "gps" | "businessType" | "products" | "server", string>>
 
-function normalizePhoneForApi(value: string) {
+function normalizePhoneForApi(value: string, countryCode: string) {
   const digits = value.replace(/\D/g, "")
-  return digits.length === 10 ? `+91${digits}` : `+${digits}`
+  return `+${countryCode}${digits}`
 }
 
 function FieldError({ message }: { message?: string }) {
@@ -62,6 +63,8 @@ export default function NewSupplierPage() {
   const [errors, setErrors] = useState<FieldErrors>({})
 
   const [phone, setPhone] = useState("")
+  const [countryCode, setCountryCode] = useState("91")
+  const [selectedTesterId, setSelectedTesterId] = useState("")
   const [shopName, setShopName] = useState("")
   const [contactName, setContactName] = useState("")
   const [location, setLocation] = useState("")
@@ -161,8 +164,11 @@ export default function NewSupplierPage() {
     const nextErrors: FieldErrors = {}
     if (targetStep === 0) {
       const digits = phone.replace(/\D/g, "")
-      if (digits.length !== 10 && !(digits.length === 12 && digits.startsWith("91"))) {
-        nextErrors.phone = "Enter a 10-digit Indian WhatsApp number"
+      if (digits.length < 6 || digits.length > 14) {
+        nextErrors.phone = "Enter a valid WhatsApp number"
+      }
+      if (options?.environment === "staging" && !selectedTesterId) {
+        nextErrors.phone = "Choose an active production test identity"
       }
       if (!shopName.trim()) nextErrors.shopName = "Enter the business name"
       if (!location.trim()) nextErrors.location = "Enter the primary city"
@@ -182,7 +188,7 @@ export default function NewSupplierPage() {
   }
 
   const buildPayload = (action: CreateSupplierPayload["action"]): CreateSupplierPayload => ({
-    phone: normalizePhoneForApi(phone),
+    phone: normalizePhoneForApi(phone, countryCode),
     shop_name: shopName.trim(),
     contact_name: contactName.trim() || null,
     location: location.trim() || null,
@@ -306,11 +312,45 @@ export default function NewSupplierPage() {
                   </div>
                 </div>
 
+                {options?.environment === "staging" && (
+                  <div className="space-y-2 rounded-lg border border-amber-500/20 bg-amber-500/5 p-4">
+                    <label className="text-sm font-medium">Production test identity <span className="text-primary">*</span></label>
+                    <Select
+                      value={selectedTesterId}
+                      onValueChange={(id) => {
+                        const tester = options.test_numbers.find((item) => item.id === id)
+                        if (!tester) return
+                        setSelectedTesterId(id)
+                        setCountryCode(tester.country_code)
+                        setPhone(tester.national_number)
+                        if (!contactName && tester.label) setContactName(tester.label)
+                        clearError("phone")
+                      }}
+                      disabled={loading || !options.test_numbers_available}
+                    >
+                      <SelectTrigger className="h-12 text-sm">
+                        <SelectValue placeholder={options.test_numbers_available ? "Choose a tester" : "Tester directory unavailable"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {options.test_numbers.map((tester) => (
+                          <SelectItem key={tester.id} value={tester.id} disabled={!tester.selectable}>
+                            {tester.label || "Unnamed tester"} · +{tester.country_code} {tester.national_number}{tester.selectable ? "" : " · quarantined"}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {options.test_numbers_available && options.test_numbers.length === 0 && (
+                      <p className="text-sm text-amber-300">No test identities are configured. Add one in production Test Routing first.</p>
+                    )}
+                    <p className="text-xs text-muted-foreground">Only identities managed in production Test Routing can become staging suppliers.</p>
+                  </div>
+                )}
+
                 <div className="grid gap-5 md:grid-cols-2">
                   <div className="space-y-2">
                     <label htmlFor="supplier-phone" className="text-sm font-medium">WhatsApp number <span className="text-primary">*</span></label>
                     <div className={cn("flex h-12 overflow-hidden rounded-md border bg-zinc-900/50 focus-within:border-ring focus-within:ring-1 focus-within:ring-ring", errors.phone ? "border-red-500" : "border-border")}>
-                      <span className="flex items-center border-r border-border px-3 text-sm font-semibold text-muted-foreground">+91</span>
+                      <span className="flex items-center border-r border-border px-3 text-sm font-semibold text-muted-foreground">+{countryCode}</span>
                       <input
                         id="supplier-phone"
                         type="tel"
@@ -319,12 +359,14 @@ export default function NewSupplierPage() {
                         value={phone}
                         onChange={(event) => {
                           const digits = event.target.value.replace(/\D/g, "")
-                          setPhone(digits.startsWith("91") && digits.length > 10 ? digits.slice(2, 12) : digits.slice(0, 10))
+                          setPhone(digits.slice(0, 14))
+                          setSelectedTesterId("")
                           clearError("phone")
                         }}
                         placeholder="98765 43210"
                         className="min-w-0 flex-1 bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground"
                         disabled={loading}
+                        readOnly={options?.environment === "staging"}
                       />
                     </div>
                     <FieldError message={errors.phone} />
@@ -481,7 +523,7 @@ export default function NewSupplierPage() {
 
                 <dl className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-2">
                   <div><dt className="text-xs text-muted-foreground">Business</dt><dd className="mt-1 text-sm font-semibold">{shopName}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 text-sm font-semibold">{normalizePhoneForApi(phone)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 text-sm font-semibold">{normalizePhoneForApi(phone, countryCode)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Primary city</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{location}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Verified shop pin</dt><dd className="mt-1 text-sm font-semibold">{gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : "Not selected"}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
