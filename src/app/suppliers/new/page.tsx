@@ -11,6 +11,7 @@ import {
   ChevronRight,
   Loader2,
   MapPin,
+  ListChecks,
   PackageSearch,
   Plus,
   Save,
@@ -38,7 +39,8 @@ const SupplierLocationPicker = dynamic(() => import("@/components/supplier-locat
 
 const STEPS = [
   { title: "Business", description: "Contact and identity" },
-  { title: "Fasteners", description: "Products they supply" },
+  { title: "Products", description: "Exact catalogue" },
+  { title: "Capabilities", description: "Sizes and materials" },
   { title: "Review", description: "Delivery and activation" },
 ]
 
@@ -74,8 +76,7 @@ export default function NewSupplierPage() {
   const [gstin, setGstin] = useState("")
   const [productSearch, setProductSearch] = useState("")
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
-  const [customProductInput, setCustomProductInput] = useState("")
-  const [customProducts, setCustomProducts] = useState<string[]>([])
+  const [productCapabilities, setProductCapabilities] = useState<Record<string, Record<string, string[]>>>({})
   const [deliveryAvailable, setDeliveryAvailable] = useState(true)
   const [cityInput, setCityInput] = useState("")
   const [citiesServed, setCitiesServed] = useState<string[]>([])
@@ -133,33 +134,34 @@ export default function NewSupplierPage() {
       return
     }
     clearError("products")
-    setSelectedProductIds((current) =>
-      current.includes(productId)
-        ? current.filter((id) => id !== productId)
-        : [...current, productId],
-    )
+    setSelectedProductIds((current) => {
+      if (!current.includes(productId)) return [...current, productId]
+      setProductCapabilities((capabilities) => {
+        const next = { ...capabilities }
+        delete next[productId]
+        return next
+      })
+      return current.filter((id) => id !== productId)
+    })
   }
 
-  const addCustomProduct = () => {
-    const value = customProductInput.trim()
-    if (!value) return
-    const normalized = value.toLowerCase()
-    const canonicalMatch = allProducts.find((product) =>
-      [product.name, ...product.aliases].some((name) => name.toLowerCase() === normalized),
+  const setCapabilityValues = (productId: string, fieldKey: string, values: string[]) => {
+    setProductCapabilities((current) => ({
+      ...current,
+      [productId]: {
+        ...(current[productId] || {}),
+        [fieldKey]: Array.from(new Set(values.map((value) => value.trim()).filter(Boolean))),
+      },
+    }))
+  }
+
+  const toggleCapabilityOption = (productId: string, fieldKey: string, option: string) => {
+    const selected = productCapabilities[productId]?.[fieldKey] || []
+    setCapabilityValues(
+      productId,
+      fieldKey,
+      selected.includes(option) ? selected.filter((value) => value !== option) : [...selected, option],
     )
-    if (canonicalMatch) {
-      if (!canonicalMatch.schema_ready) {
-        toast.error(`${canonicalMatch.name} needs a published product specification before onboarding`)
-        return
-      }
-      if (!selectedProductIds.includes(canonicalMatch.id)) {
-        setSelectedProductIds((current) => [...current, canonicalMatch.id])
-      }
-    } else if (!customProducts.some((product) => product.toLowerCase() === normalized)) {
-      setCustomProducts((current) => [...current, value])
-    }
-    setCustomProductInput("")
-    clearError("products")
   }
 
   const addCity = () => {
@@ -184,7 +186,7 @@ export default function NewSupplierPage() {
       if (!gps) nextErrors.gps = "Pin the supplier's exact shop location"
       if (!businessType) nextErrors.businessType = "Choose the supplier type"
     }
-    if (targetStep === 1 && selectedProductIds.length + customProducts.length === 0) {
+    if (targetStep === 1 && selectedProductIds.length === 0) {
       nextErrors.products = "Select at least one fastener product"
     }
     setErrors(nextErrors)
@@ -206,7 +208,10 @@ export default function NewSupplierPage() {
     business_type: businessType || null,
     gstin: gstin.trim().toUpperCase() || null,
     product_ids: selectedProductIds,
-    custom_products: customProducts,
+    product_capabilities: Object.fromEntries(
+      selectedProductIds.map((productId) => [productId, productCapabilities[productId] || {}]),
+    ),
+    custom_products: [],
     delivery_available: deliveryAvailable,
     cities_served: deliveryAvailable ? citiesServed : [],
     notes: notes.trim() || null,
@@ -273,7 +278,7 @@ export default function NewSupplierPage() {
           </div>
         </header>
 
-        <nav aria-label="Supplier setup progress" className="mb-6 grid grid-cols-3 overflow-hidden rounded-lg border border-border bg-zinc-950/40">
+        <nav aria-label="Supplier setup progress" className="mb-6 grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-zinc-950/40 sm:grid-cols-4">
           {STEPS.map((item, index) => {
             const isCurrent = index === step
             const isComplete = index < step
@@ -447,8 +452,8 @@ export default function NewSupplierPage() {
                 <div className="flex items-center gap-3 border-b border-border pb-4">
                   <PackageSearch className="h-5 w-5 text-primary" />
                   <div>
-                    <h2 id="products-step-title" className="text-lg font-semibold">Fasteners supplied</h2>
-                    <p className="text-sm text-muted-foreground">Select product families only. Specifications are collected with each inquiry.</p>
+                    <h2 id="products-step-title" className="text-lg font-semibold">Exact products supplied</h2>
+                    <p className="text-sm text-muted-foreground">Choose verified catalogue products. Configure their available specifications next.</p>
                   </div>
                 </div>
 
@@ -457,20 +462,14 @@ export default function NewSupplierPage() {
                   <Input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search hex bolts, Allen bolts, pop rivets..." className="h-11 pl-10 text-sm" autoFocus />
                 </div>
 
-                {(selectedProducts.length > 0 || customProducts.length > 0) && (
+                {selectedProducts.length > 0 && (
                   <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
-                    <p className="mb-2 text-xs font-semibold text-muted-foreground">Selected products ({selectedProducts.length + customProducts.length})</p>
+                    <p className="mb-2 text-xs font-semibold text-muted-foreground">Selected products ({selectedProducts.length})</p>
                     <div className="flex flex-wrap gap-2">
                       {selectedProducts.map((product) => (
                         <Badge key={product.id} variant="orange" className="gap-1 normal-case tracking-normal">
                           {product.name}
                           <button type="button" onClick={() => toggleProduct(product.id)} aria-label={`Remove ${product.name}`}><X className="h-3 w-3" /></button>
-                        </Badge>
-                      ))}
-                      {customProducts.map((product) => (
-                        <Badge key={product} variant="outline" className="gap-1 normal-case tracking-normal">
-                          {product}
-                          <button type="button" onClick={() => setCustomProducts((current) => current.filter((item) => item !== product))} aria-label={`Remove ${product}`}><X className="h-3 w-3" /></button>
                         </Badge>
                       ))}
                     </div>
@@ -479,7 +478,7 @@ export default function NewSupplierPage() {
 
                 <div className="max-h-[430px] space-y-5 overflow-y-auto rounded-lg border border-border bg-zinc-950/30 p-3 sm:p-4">
                   {optionsLoading && <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> Loading fastener catalogue...</div>}
-                  {!optionsLoading && visibleGroups.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No matching fastener found. Add it as a custom product below.</p>}
+                  {!optionsLoading && visibleGroups.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No published product matches. Add its schema in Product Specs first.</p>}
                   {visibleGroups.map((group) => (
                     <div key={group.id}>
                       <h3 className="mb-2 text-sm font-semibold text-foreground">{group.label}</h3>
@@ -511,18 +510,64 @@ export default function NewSupplierPage() {
                   ))}
                 </div>
 
-                <div className="space-y-2">
-                  <label htmlFor="custom-fastener" className="text-sm font-medium">Fastener not listed?</label>
-                  <div className="flex gap-2">
-                    <Input id="custom-fastener" value={customProductInput} onChange={(event) => setCustomProductInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); addCustomProduct() } }} placeholder="Enter another fastener" className="h-11 text-sm" />
-                    <Button type="button" variant="outline" onClick={addCustomProduct} className="h-11 normal-case tracking-normal"><Plus /> Add</Button>
-                  </div>
-                  <FieldError message={errors.products} />
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
+                  <div><p className="text-sm font-medium">Product not listed?</p><p className="mt-1 text-xs text-muted-foreground">Create and publish it in Product Specs so buyer questions and matching remain reliable.</p></div>
+                  <Button type="button" variant="outline" onClick={() => router.push("/product-specifications")} className="shrink-0 normal-case tracking-normal"><Plus />Product Specs</Button>
                 </div>
+                <FieldError message={errors.products} />
               </section>
             )}
 
             {step === 2 && (
+              <section aria-labelledby="capabilities-step-title" className="space-y-5">
+                <div className="flex items-center gap-3 border-b border-border pb-4">
+                  <ListChecks className="h-5 w-5 text-primary" />
+                  <div>
+                    <h2 id="capabilities-step-title" className="text-lg font-semibold">Supplier capabilities</h2>
+                    <p className="text-sm text-muted-foreground">Record verified values for each product. Blank fields remain unknown and do not block matching.</p>
+                  </div>
+                </div>
+                <div className="space-y-4">
+                  {selectedProducts.map((product) => (
+                    <section key={product.id} className="rounded-lg border border-border bg-zinc-950/25 p-4">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                        <div><h3 className="text-sm font-semibold text-foreground">{product.name}</h3><p className="mt-1 text-xs text-muted-foreground">Uses {product.product_key} specification schema</p></div>
+                        <Badge variant="zinc">{product.supplier_fields.length} fields</Badge>
+                      </div>
+                      {product.supplier_fields.length === 0 ? (
+                        <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">No supplier capability fields are available. Review this product in Product Specs.</p>
+                      ) : (
+                        <div className="space-y-4">
+                          {product.supplier_fields.map((field) => {
+                            const selectedValues = productCapabilities[product.id]?.[field.key] || []
+                            return (
+                              <div key={field.key} className="space-y-2">
+                                <div className="flex items-center justify-between gap-3">
+                                  <label className="text-sm font-medium">{field.label}{field.unit_type ? ` (${field.unit_type})` : ""}</label>
+                                  {field.options.length > 0 && <button type="button" onClick={() => setCapabilityValues(product.id, field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-primary hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
+                                </div>
+                                {field.options.length > 0 ? (
+                                  <div className="flex flex-wrap gap-2">
+                                    {field.options.map((option) => {
+                                      const selected = selectedValues.includes(option)
+                                      return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleCapabilityOption(product.id, field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-primary bg-primary/10 text-primary" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
+                                    })}
+                                  </div>
+                                ) : (
+                                  <Input value={selectedValues.join(", ")} onChange={(event) => setCapabilityValues(product.id, field.key, event.target.value.split(","))} placeholder="Values or range, for example M6-M20" className="h-11 text-sm" />
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {step === 3 && (
               <section aria-labelledby="review-step-title" className="space-y-6">
                 <div className="flex items-center gap-3 border-b border-border pb-4">
                   <Send className="h-5 w-5 text-primary" />
@@ -538,7 +583,7 @@ export default function NewSupplierPage() {
                   <div><dt className="text-xs text-muted-foreground">Primary city</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{location}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Verified shop pin</dt><dd className="mt-1 text-sm font-semibold">{gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : "Not selected"}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{[...selectedProducts.map((product) => product.name), ...customProducts].map((product) => <Badge key={product} variant="zinc" className="normal-case tracking-normal">{product}</Badge>)}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{selectedProducts.map((product) => <Badge key={product.id} variant="zinc" className="normal-case tracking-normal">{product.name} · {Object.values(productCapabilities[product.id] || {}).filter((values) => values.length > 0).length} capabilities</Badge>)}</dd></div>
                 </dl>
 
                 <div className="space-y-3">

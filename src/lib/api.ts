@@ -143,6 +143,13 @@ export interface SupplierOnboardingOptions {
       product_specification_id: string | null
       schema_status: "published" | "draft" | "archived" | "missing"
       schema_ready: boolean
+      supplier_fields: Array<{
+        key: string
+        label: string
+        input_type: "text" | "number" | "single_select" | "multi_select"
+        unit_type: string | null
+        options: string[]
+      }>
     }>
   }>
 }
@@ -161,6 +168,7 @@ export interface CreateSupplierPayload {
   business_type?: string | null
   gstin?: string | null
   product_ids: string[]
+  product_capabilities: Record<string, Record<string, string[]>>
   custom_products: string[]
   delivery_available: boolean
   cities_served: string[]
