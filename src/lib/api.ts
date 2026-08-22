@@ -199,6 +199,9 @@ export interface ProductSpecificationSummary {
   published_at: string | null
   required_field_count: number
   updated_at: string
+  supplier_offering_count: number
+  inquiry_reference_count: number
+  can_delete: boolean
 }
 
 export interface ProductSpecificationDetail extends Omit<ProductSpecificationSummary, "required_field_count"> {
@@ -277,6 +280,7 @@ export interface SupplierDetail {
     notes: string | null
     metadata_json: Record<string, any>
   }
+  offerings: SupplierProductOffering[]
   inquiry_history: Array<{
     route_id: string
     inquiry_id: string
@@ -298,6 +302,26 @@ export interface SupplierDetail {
     availability: string
     delivery_time: string
     created_at: string
+  }>
+}
+
+export interface SupplierProductOffering {
+  id: string | null
+  catalog_product_id: string
+  product_name: string
+  product_key: string
+  product_specification_id: string | null
+  schema_version: number | null
+  schema_status: "draft" | "published" | "archived" | "missing"
+  capabilities: Record<string, string[]>
+  is_active: boolean
+  notes: string | null
+  fields: Array<{
+    key: string
+    label: string
+    input_type: "text" | "number" | "single_select" | "multi_select"
+    unit_type: string | null
+    options: string[]
   }>
 }
 
@@ -621,6 +645,21 @@ export const api = {
     });
   },
 
+  async updateSupplierOfferings(
+    id: string,
+    offerings: Array<{
+      catalog_product_id: string
+      capabilities: Record<string, string[]>
+      is_active: boolean
+      notes: string | null
+    }>,
+  ): Promise<{ status: string; offerings: SupplierProductOffering[] }> {
+    return apiRequest(`/admin/api/suppliers/${id}/offerings`, {
+      method: "PUT",
+      body: JSON.stringify({ offerings }),
+    })
+  },
+
   async approveSupplier(id: string): Promise<{ status: string }> {
     return apiRequest<{ status: string }>(`/admin/api/suppliers/${id}/approve`, {
       method: "POST",
@@ -669,6 +708,18 @@ export const api = {
 
   async publishProductSpecification(id: string): Promise<{ status: string; template: Record<string, unknown> }> {
     return apiRequest(`/admin/api/product-specifications/${id}/publish`, { method: "POST" })
+  },
+
+  async archiveProductSpecification(id: string): Promise<{ status: string; product_status: string }> {
+    return apiRequest(`/admin/api/product-specifications/${id}/archive`, { method: "POST" })
+  },
+
+  async restoreProductSpecification(id: string): Promise<{ status: string; product_status: string }> {
+    return apiRequest(`/admin/api/product-specifications/${id}/restore`, { method: "POST" })
+  },
+
+  async deleteProductSpecification(id: string): Promise<{ status: string }> {
+    return apiRequest(`/admin/api/product-specifications/${id}`, { method: "DELETE" })
   },
 
   async previewProductSpecification(id: string, answers: Record<string, unknown>): Promise<{

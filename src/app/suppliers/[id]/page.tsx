@@ -2,17 +2,16 @@
 
 import { useEffect, useState, use } from "react"
 import { useRouter } from "next/navigation"
-import { motion } from "framer-motion"
 import { 
   ArrowLeft, 
   Save, 
   RefreshCw, 
   CheckCircle, 
   XCircle,
-  Truck
+  PackageCheck
 } from "lucide-react"
 import { toast } from "sonner"
-import { api, SupplierDetail } from "@/lib/api"
+import { api, SupplierDetail, SupplierProductOffering } from "@/lib/api"
 import StatusBadge from "@/components/status-badge"
 import PageTransition from "@/components/page-transition"
 import { formatDate } from "@/lib/utils"
@@ -36,12 +35,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
   // Form states
   const [shopName, setShopName] = useState("")
   const [contactName, setContactName] = useState("")
-  const [phone, setPhone] = useState("")
   const [location, setLocation] = useState("")
   const [categoriesText, setCategoriesText] = useState("")
-  const [productsText, setProductsText] = useState("")
-  const [materialsText, setMaterialsText] = useState("")
-  const [minimumOrderQty, setMinimumOrderQty] = useState("")
+  const [offerings, setOfferings] = useState<SupplierProductOffering[]>([])
   const [deliveryAvailable, setDeliveryAvailable] = useState(false)
   const [citiesText, setCitiesText] = useState("")
   const [isActive, setIsActive] = useState(false)
@@ -58,12 +54,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       // Initialize form fields
       setShopName(data.supplier.shop_name || "")
       setContactName(data.supplier.contact_name || "")
-      setPhone(data.supplier.phone || "")
       setLocation(data.supplier.location || "")
       setCategoriesText((data.supplier.categories || []).join(", "))
-      setProductsText((data.supplier.products || []).join(", "))
-      setMaterialsText((data.supplier.materials || []).join(", "))
-      setMinimumOrderQty(data.supplier.minimum_order_qty?.toString() || "")
+      setOfferings(data.offerings || [])
       setDeliveryAvailable(data.supplier.delivery_available)
       setCitiesText((data.supplier.cities_served || []).join(", "))
       setIsActive(data.supplier.is_active)
@@ -83,13 +76,6 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault()
-    const parsedMinimumOrderQty = minimumOrderQty.trim()
-      ? Number(minimumOrderQty)
-      : null
-    if (parsedMinimumOrderQty !== null && (!Number.isInteger(parsedMinimumOrderQty) || parsedMinimumOrderQty < 1)) {
-      toast.error("Minimum order quantity must be a positive whole number")
-      return
-    }
     setSaving(true)
     try {
       const payload = {
@@ -97,9 +83,6 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
         contact_name: contactName.trim() || null,
         location: location.trim() || null,
         categories: categoriesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        products: productsText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        materials: materialsText.split(",").map(t => t.trim()).filter(t => t.length > 0),
-        minimum_order_qty: parsedMinimumOrderQty,
         delivery_available: deliveryAvailable,
         cities_served: citiesText.split(",").map(t => t.trim()).filter(t => t.length > 0),
         is_active: isActive,
@@ -109,6 +92,14 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
       }
 
       await api.updateSupplier(id, payload)
+      if (offerings.length > 0) {
+        await api.updateSupplierOfferings(id, offerings.map((offering) => ({
+          catalog_product_id: offering.catalog_product_id,
+          capabilities: offering.capabilities,
+          is_active: offering.is_active,
+          notes: offering.notes,
+        })))
+      }
       toast.success("Supplier profile updated successfully")
       loadSupplierDetail()
     } catch (err: any) {
@@ -116,6 +107,22 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
     } finally {
       setSaving(false)
     }
+  }
+
+  const updateOffering = (
+    catalogProductId: string,
+    patch: Partial<SupplierProductOffering>,
+  ) => setOfferings((current) => current.map((offering) => (
+    offering.catalog_product_id === catalogProductId ? { ...offering, ...patch } : offering
+  )))
+
+  const updateCapability = (catalogProductId: string, fieldKey: string, value: string) => {
+    const values = value.split(",").map((item) => item.trim()).filter(Boolean)
+    setOfferings((current) => current.map((offering) => (
+      offering.catalog_product_id === catalogProductId
+        ? { ...offering, capabilities: { ...offering.capabilities, [fieldKey]: values } }
+        : offering
+    )))
   }
 
   if (loading) {
@@ -179,7 +186,7 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
               <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">Profile details</CardTitle>
             </CardHeader>
             <CardContent className="px-6 pb-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4">
                 <div className="space-y-1">
                   <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Shop / Business name</label>
                   <Input
@@ -213,18 +220,6 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Min Order Qty</label>
-                  <Input
-                    type="number"
-                    value={minimumOrderQty}
-                    onChange={(e) => setMinimumOrderQty(e.target.value)}
-                    min={1}
-                    step={1}
-                    inputMode="numeric"
-                    className="glass-input h-9"
-                  />
-                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
@@ -261,26 +256,6 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                   type="text"
                   value={categoriesText}
                   onChange={(e) => setCategoriesText(e.target.value)}
-                  className="glass-input h-9"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Products list (comma-separated)</label>
-                <Input
-                  type="text"
-                  value={productsText}
-                  onChange={(e) => setProductsText(e.target.value)}
-                  className="glass-input h-9"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-[9px] font-black text-muted-foreground uppercase tracking-wider">Materials catalog (comma-separated)</label>
-                <Input
-                  type="text"
-                  value={materialsText}
-                  onChange={(e) => setMaterialsText(e.target.value)}
                   className="glass-input h-9"
                 />
               </div>
@@ -348,6 +323,72 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                 </Button>
               </div>
 
+            </CardContent>
+          </Card>
+          <Card className="glass-panel border-white/5">
+            <CardHeader className="px-6 pb-3 pt-6">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <CardTitle className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-foreground">
+                    <PackageCheck size={15} className="text-primary" />Product capabilities
+                  </CardTitle>
+                  <p className="mt-2 text-[10px] leading-4 text-muted-foreground">
+                    Record what this supplier can actually fulfill. Buyer questions remain controlled by the master product schema.
+                  </p>
+                </div>
+                <Badge variant="zinc">{offerings.filter((item) => item.is_active).length} active</Badge>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3 px-6 pb-6">
+              {offerings.length === 0 ? (
+                <div className="rounded-md border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                  No catalog products are linked to this supplier yet.
+                </div>
+              ) : offerings.map((offering) => (
+                <section key={offering.catalog_product_id} className="rounded-md border border-border bg-zinc-950/25 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-black text-foreground">{offering.product_name}</h3>
+                        <Badge variant={offering.schema_status === "published" ? "zinc" : "destructive"}>
+                          {offering.schema_status === "published" ? `Schema v${offering.schema_version || 1}` : offering.schema_status}
+                        </Badge>
+                      </div>
+                      <p className="mt-1 text-[9px] uppercase text-muted-foreground">{offering.product_key}</p>
+                    </div>
+                    <label className="flex items-center gap-2 text-[10px] font-bold text-muted-foreground">
+                      <input
+                        type="checkbox"
+                        checked={offering.is_active}
+                        onChange={(event) => updateOffering(offering.catalog_product_id, { is_active: event.target.checked })}
+                      />
+                      Receives matches
+                    </label>
+                  </div>
+                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {offering.fields.map((field) => (
+                      <label key={field.key} className="block text-[9px] font-black uppercase text-muted-foreground">
+                        {field.label}{field.unit_type ? ` (${field.unit_type})` : ""}
+                        <Input
+                          className="mt-2 h-9 normal-case"
+                          value={(offering.capabilities[field.key] || []).join(", ")}
+                          onChange={(event) => updateCapability(offering.catalog_product_id, field.key, event.target.value)}
+                          placeholder={field.options.length ? field.options.slice(0, 4).join(", ") : "Values or range, comma-separated"}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label className="mt-3 block text-[9px] font-black uppercase text-muted-foreground">
+                    Internal product note
+                    <Input
+                      className="mt-2 h-9 normal-case"
+                      value={offering.notes || ""}
+                      onChange={(event) => updateOffering(offering.catalog_product_id, { notes: event.target.value || null })}
+                      placeholder="Stock, brand, or fulfillment context"
+                    />
+                  </label>
+                </section>
+              ))}
             </CardContent>
           </Card>
         </form>

@@ -127,6 +127,11 @@ export default function NewSupplierPage() {
   }
 
   const toggleProduct = (productId: string) => {
+    const product = allProducts.find((item) => item.id === productId)
+    if (product && !product.schema_ready) {
+      toast.error(`${product.name} needs a published product specification before onboarding`)
+      return
+    }
     clearError("products")
     setSelectedProductIds((current) =>
       current.includes(productId)
@@ -143,6 +148,10 @@ export default function NewSupplierPage() {
       [product.name, ...product.aliases].some((name) => name.toLowerCase() === normalized),
     )
     if (canonicalMatch) {
+      if (!canonicalMatch.schema_ready) {
+        toast.error(`${canonicalMatch.name} needs a published product specification before onboarding`)
+        return
+      }
       if (!selectedProductIds.includes(canonicalMatch.id)) {
         setSelectedProductIds((current) => [...current, canonicalMatch.id])
       }
@@ -482,16 +491,18 @@ export default function NewSupplierPage() {
                               key={product.id}
                               type="button"
                               aria-pressed={selected}
+                              disabled={!product.schema_ready}
                               onClick={() => toggleProduct(product.id)}
                               className={cn(
                                 "flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
-                                selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
+                                !product.schema_ready ? "cursor-not-allowed border-border bg-zinc-950/50 text-muted-foreground/50" : selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
                               )}
                             >
                               <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border", selected ? "border-primary bg-primary text-white" : "border-zinc-600")}>
                                 {selected && <Check className="h-3.5 w-3.5" />}
                               </span>
-                              <span>{product.name}</span>
+                              <span className="flex-1">{product.name}</span>
+                              {!product.schema_ready && <Badge variant="destructive">Schema {product.schema_status}</Badge>}
                             </button>
                           )
                         })}

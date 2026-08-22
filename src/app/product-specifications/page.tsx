@@ -2,7 +2,7 @@
 
 import { ChangeEvent, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { ArrowDown, ArrowUp, Beaker, CheckCircle2, FileUp, ListChecks, Loader2, Plus, RefreshCw, Save, Search, Send, Sparkles, Trash2 } from "lucide-react"
+import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, FileUp, ListChecks, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, Send, Sparkles, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
@@ -49,7 +49,7 @@ export default function ProductSpecificationsPage() {
     setLoadError(null)
     try {
       const data = await api.getProductSpecifications(); setSpecs(data)
-      const nextId = preferredId || selectedId || data[0]?.id
+      const nextId = [preferredId, selectedId].find((id) => id && data.some((item) => item.id === id)) || data[0]?.id
       if (nextId) await openDetail(nextId)
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not load product specifications"
@@ -88,6 +88,32 @@ export default function ProductSpecificationsPage() {
     finally { setSaving(false) }
   }
 
+  const archiveProduct = async () => {
+    if (!selectedId || !detail) return
+    if (!window.confirm(`Archive ${detail.product_name}? It will stop new onboarding and new inquiry intake, while history stays intact.`)) return
+    setSaving(true)
+    try { await api.archiveProductSpecification(selectedId); toast.success("Product archived safely"); await load(selectedId) }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not archive product") }
+    finally { setSaving(false) }
+  }
+
+  const restoreProduct = async () => {
+    if (!selectedId) return
+    setSaving(true)
+    try { await api.restoreProductSpecification(selectedId); toast.success("Product restored"); await load(selectedId) }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not restore product") }
+    finally { setSaving(false) }
+  }
+
+  const deleteProduct = async () => {
+    if (!selectedId || !detail?.can_delete) return
+    if (!window.confirm(`Permanently delete ${detail.product_name}? This cannot be undone.`)) return
+    setSaving(true)
+    try { await api.deleteProductSpecification(selectedId); toast.success("Unused product deleted"); setSelectedId(null); setDetail(null); await load() }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not delete product") }
+    finally { setSaving(false) }
+  }
+
   const runPreview = async (answers = previewAnswers) => {
     if (!selectedId) return toast.error("Save the draft before testing")
     try { setPreview(await api.previewProductSpecification(selectedId, answers) as Preview) }
@@ -111,15 +137,15 @@ export default function ProductSpecificationsPage() {
 
   return <PageTransition>
     <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-      <div><div className="mb-2 flex gap-2"><Badge variant="orange">Fasteners only</Badge><Badge variant="zinc">Version controlled</Badge></div><h1 className="text-2xl font-black uppercase tracking-wider text-foreground">Product Specifications</h1><p className="mt-1.5 max-w-2xl text-xs text-muted-foreground">Control every question Yaar collects before routing. Draft changes never alter active inquiries.</p></div>
+      <div><div className="mb-2 flex gap-2"><Badge variant="orange">Fasteners only</Badge><Badge variant="zinc">Version controlled</Badge>{detail ? <Badge variant={detail.status === "archived" ? "destructive" : "zinc"}>{detail.status}</Badge> : null}</div><h1 className="text-2xl font-black uppercase tracking-wider text-foreground">Product Specifications</h1><p className="mt-1.5 max-w-2xl text-xs text-muted-foreground">Control every question Yaar collects before routing. Draft changes never alter active inquiries.</p>{detail ? <p className="mt-2 text-[10px] font-bold text-muted-foreground">Used by {detail.supplier_offering_count} supplier offerings and {detail.inquiry_reference_count} inquiries.</p> : null}</div>
       <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => load(selectedId || undefined)}><RefreshCw />Refresh</Button><Button variant="outline" onClick={seedCatalog} disabled={saving}><Sparkles />Fastener baseline</Button><Button onClick={startNew}><Plus />New product</Button></div>
     </div>
 
     <div className="grid min-h-[680px] grid-cols-1 overflow-hidden rounded-lg border border-border bg-card xl:grid-cols-[230px_minmax(0,1fr)] 2xl:grid-cols-[250px_minmax(520px,1fr)_300px]">
-      <aside className="border-b border-border xl:border-r 2xl:border-b-0"><div className="border-b border-border p-3"><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" className="pl-9" /></div></div><div className="max-h-[620px] overflow-y-auto p-2">{loading ? <div className="flex h-40 items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : loadError ? <div className="p-4 text-center"><p className="text-xs font-bold text-red-400">Could not load specifications</p><p className="mt-2 break-words text-[10px] leading-4 text-muted-foreground">{loadError}</p><Button className="mt-4" size="sm" variant="outline" onClick={() => load(selectedId || undefined)}><RefreshCw />Retry</Button></div> : filtered.length === 0 ? <p className="p-6 text-center text-xs text-muted-foreground">No specifications yet.</p> : filtered.map((spec) => <button key={spec.id} onClick={() => openDetail(spec.id)} className={`mb-1 w-full rounded-md border px-3 py-3 text-left ${selectedId === spec.id ? "border-primary/40 bg-primary/10" : "border-transparent hover:border-border hover:bg-zinc-900/50"}`}><div className="flex items-center justify-between gap-2"><span className="text-xs font-black text-foreground">{spec.product_name}</span><Badge variant={spec.draft_version ? "orange" : "zinc"}>{spec.draft_version ? "Draft" : `v${spec.published_version}`}</Badge></div><p className="mt-1 text-[10px] text-muted-foreground">{spec.product_key} · {spec.required_field_count} required</p></button>)}</div></aside>
+      <aside className="border-b border-border xl:border-r 2xl:border-b-0"><div className="border-b border-border p-3"><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" className="pl-9" /></div></div><div className="max-h-[620px] overflow-y-auto p-2">{loading ? <div className="flex h-40 items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : loadError ? <div className="p-4 text-center"><p className="text-xs font-bold text-red-400">Could not load specifications</p><p className="mt-2 break-words text-[10px] leading-4 text-muted-foreground">{loadError}</p><Button className="mt-4" size="sm" variant="outline" onClick={() => load(selectedId || undefined)}><RefreshCw />Retry</Button></div> : filtered.length === 0 ? <p className="p-6 text-center text-xs text-muted-foreground">No specifications yet.</p> : filtered.map((spec) => <button key={spec.id} onClick={() => openDetail(spec.id)} className={`mb-1 w-full rounded-md border px-3 py-3 text-left ${selectedId === spec.id ? "border-primary/40 bg-primary/10" : "border-transparent hover:border-border hover:bg-zinc-900/50"}`}><div className="flex items-center justify-between gap-2"><span className="text-xs font-black text-foreground">{spec.product_name}</span><Badge variant={spec.status === "archived" ? "destructive" : spec.draft_version ? "orange" : "zinc"}>{spec.status === "archived" ? "Archived" : spec.draft_version ? "Draft" : `v${spec.published_version}`}</Badge></div><p className="mt-1 text-[10px] text-muted-foreground">{spec.product_key} · {spec.required_field_count} required</p></button>)}</div></aside>
 
       <main className="min-w-0 border-b border-border xl:border-r 2xl:border-b-0">
-        <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-end"><div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2"><FieldLabel text="Product name"><Input value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="Hex bolts" /></FieldLabel><FieldLabel text="Product key"><Input value={productKey} onChange={(event) => setProductKey(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} disabled={!!selectedId} placeholder="bolts" /></FieldLabel><div className="sm:col-span-2"><FieldLabel text="Aliases"><Input value={aliases.join(", ")} onChange={(event) => setAliases(splitValues(event.target.value))} placeholder="bolt, hex bolt, machine bolt" /></FieldLabel></div></div><div className="flex gap-2"><Button variant="outline" onClick={saveDraft} disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Save />}Save draft</Button><Button onClick={publish} disabled={saving || !detail?.draft_version}><Send />Publish</Button></div></div>
+        <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-end"><div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2"><FieldLabel text="Product name"><Input value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="Hex bolts" disabled={detail?.status === "archived"} /></FieldLabel><FieldLabel text="Product key"><Input value={productKey} onChange={(event) => setProductKey(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} disabled={!!selectedId} placeholder="bolts" /></FieldLabel><div className="sm:col-span-2"><FieldLabel text="Aliases"><Input value={aliases.join(", ")} onChange={(event) => setAliases(splitValues(event.target.value))} placeholder="bolt, hex bolt, machine bolt" disabled={detail?.status === "archived"} /></FieldLabel></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={saveDraft} disabled={saving || detail?.status === "archived"}>{saving ? <Loader2 className="animate-spin" /> : <Save />}Save draft</Button><Button onClick={publish} disabled={saving || !detail?.draft_version || detail?.status === "archived"}><Send />Publish</Button>{detail?.status === "archived" ? <><Button variant="outline" onClick={restoreProduct} disabled={saving}><RotateCcw />Restore</Button><Button variant="destructive" onClick={deleteProduct} disabled={saving || !detail.can_delete} title={detail.can_delete ? "Permanently delete" : "Referenced products stay archived"}><Trash2 />Delete</Button></> : detail ? <Button variant="outline" onClick={archiveProduct} disabled={saving}><Archive />Archive</Button> : null}</div></div>
         <div className="border-b border-border px-4 py-3"><FieldLabel text="Change note"><Input value={sourceSummary} onChange={(event) => setSourceSummary(event.target.value)} placeholder="Why this version is changing" /></FieldLabel></div>
         <div className="p-4"><div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-black text-foreground">Question sequence</h2><p className="mt-1 text-[10px] text-muted-foreground">All active required fields block routing until answered.</p></div><Button size="sm" variant="outline" onClick={() => setFields((current) => [...current, blankField(current.length)])}><Plus />Add field</Button></div><div className="space-y-3">{fields.map((field, index) => <FieldEditor key={`${field.key}-${index}`} field={field} index={index} count={fields.length} update={(patch) => updateField(index, patch)} move={(direction) => moveField(index, direction)} remove={() => setFields((current) => current.filter((_, fieldIndex) => fieldIndex !== index))} />)}</div></div>
       </main>
