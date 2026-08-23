@@ -195,6 +195,7 @@ export interface CreateSupplierPayload {
   cities_served: string[]
   notes?: string | null
   action: "save_draft" | "activate"
+  onboarding_step: number
 }
 
 export interface ProductSpecificationField {
@@ -299,6 +300,8 @@ export interface SupplierDetail {
     location: string
     categories: string[]
     products: string[]
+    product_ids: string[]
+    product_keys: string[]
     materials: string[]
     minimum_order_qty: number | null
     delivery_available: boolean

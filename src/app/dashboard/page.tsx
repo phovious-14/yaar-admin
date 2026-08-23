@@ -34,6 +34,8 @@ export default function DashboardPage() {
   const router = useRouter()
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
   const [supplierNetwork, setSupplierNetwork] = useState<SupplierNetwork | null>(null)
+  const [networkLoading, setNetworkLoading] = useState(true)
+  const [networkError, setNetworkError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   
@@ -73,18 +75,31 @@ export default function DashboardPage() {
   }
 
   const fetchMetrics = async (showToast = false) => {
-    try {
-      if (showToast) setRefreshing(true)
-      const [data, network] = await Promise.all([api.getDashboard(), api.getSupplierNetwork()])
-      setMetrics(data)
-      setSupplierNetwork(network)
+    if (showToast) setRefreshing(true)
+    setNetworkLoading(true)
+    const [metricsResult, networkResult] = await Promise.allSettled([
+      api.getDashboard(),
+      api.getSupplierNetwork(),
+    ])
+
+    if (metricsResult.status === "fulfilled") {
+      setMetrics(metricsResult.value)
       if (showToast) toast.success("Metrics updated successfully")
-    } catch (err: any) {
-      toast.error(err.message || "Failed to load dashboard metrics")
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
+    } else {
+      const message = metricsResult.reason instanceof Error ? metricsResult.reason.message : "Failed to load dashboard metrics"
+      toast.error(message)
     }
+
+    if (networkResult.status === "fulfilled") {
+      setSupplierNetwork(networkResult.value)
+      setNetworkError(null)
+    } else {
+      const message = networkResult.reason instanceof Error ? networkResult.reason.message : "Supplier coverage is unavailable"
+      setNetworkError(message.toLowerCase().includes("not found") ? "Coverage map is waiting for the latest backend release." : message)
+    }
+    setNetworkLoading(false)
+    setLoading(false)
+    setRefreshing(false)
   }
 
   useEffect(() => {
@@ -429,6 +444,12 @@ export default function DashboardPage() {
                   >
                     {supplierNetwork ? (
                       <SupplierNetworkMap network={supplierNetwork} />
+                    ) : networkError ? (
+                      <div className="flex h-[420px] flex-col items-center justify-center gap-3 px-6 text-center">
+                        <MapPinned className="h-7 w-7 text-muted-foreground" />
+                        <div><p className="text-sm font-semibold text-foreground">Supplier coverage unavailable</p><p className="mt-1 text-xs text-muted-foreground">{networkError}</p></div>
+                        <Button type="button" variant="outline" size="sm" onClick={() => fetchMetrics(false)} disabled={networkLoading}><RefreshCw className={networkLoading ? "animate-spin" : ""} />Retry map</Button>
+                      </div>
                     ) : (
                       <div className="flex h-[420px] items-center justify-center text-sm text-muted-foreground">Loading supplier coverage...</div>
                     )}

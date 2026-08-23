@@ -11,6 +11,7 @@ import {
   XCircle,
   PackageCheck,
   MapPin,
+  Edit,
 } from "lucide-react"
 import { toast } from "sonner"
 import { api, SupplierDetail, SupplierPlace, SupplierProductOffering } from "@/lib/api"
@@ -218,6 +219,9 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
           </div>
           <p className="text-muted-foreground text-xs mt-1.5 font-bold uppercase tracking-wider">Phone contact: <span className="font-mono text-foreground font-extrabold">{detail.supplier.phone}</span></p>
         </div>
+        <Button type="button" variant="orange" onClick={() => router.push(`/suppliers/new?edit=${id}`)} className="ml-auto gap-2 normal-case tracking-normal">
+          <Edit size={15} /> Guided edit
+        </Button>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

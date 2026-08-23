@@ -630,7 +630,7 @@ function SuppliersContent() {
 
                     {/* Edit Profile */}
                     <Button
-                      onClick={() => router.push(`/suppliers/${supplier.id}`)}
+                      onClick={() => router.push(`/suppliers/new?edit=${supplier.id}`)}
                       variant="outline"
                       size="sm"
                       className="p-1.5 h-7 w-7"

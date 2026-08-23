@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { use, useEffect, useMemo, useState } from "react"
 import dynamic from "next/dynamic"
 import { useRouter } from "next/navigation"
 import {
@@ -31,6 +31,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   api,
   type CreateSupplierPayload,
+  type SupplierDetail,
   type SupplierPlace,
   type SupplierOnboardingOptions,
 } from "@/lib/api"
@@ -46,6 +47,8 @@ const STEPS = [
   { title: "Review", description: "Delivery and activation" },
 ]
 
+const CAPABILITY_PAGE_SIZE = 5
+
 type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "gps" | "businessType" | "products" | "server", string>>
 
 function normalizePhoneForApi(value: string, countryCode: string) {
@@ -58,13 +61,15 @@ function FieldError({ message }: { message?: string }) {
   return <p className="text-sm text-red-400" role="alert">{message}</p>
 }
 
-export default function NewSupplierPage() {
+export default function NewSupplierPage({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const router = useRouter()
+  const { edit: editId } = use(searchParams)
   const [step, setStep] = useState(0)
   const [loading, setLoading] = useState(false)
   const [optionsLoading, setOptionsLoading] = useState(true)
   const [options, setOptions] = useState<SupplierOnboardingOptions | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
+  const [editingSupplier, setEditingSupplier] = useState<SupplierDetail | null>(null)
 
   const [phone, setPhone] = useState("")
   const [countryCode, setCountryCode] = useState("91")
@@ -86,6 +91,8 @@ export default function NewSupplierPage() {
   const [productSearch, setProductSearch] = useState("")
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
   const [productCapabilities, setProductCapabilities] = useState<Record<string, Record<string, string[]>>>({})
+  const [capabilityProductId, setCapabilityProductId] = useState("")
+  const [capabilityPage, setCapabilityPage] = useState(0)
   const [deliveryAvailable, setDeliveryAvailable] = useState(true)
   const [cityInput, setCityInput] = useState("")
   const [citiesServed, setCitiesServed] = useState<string[]>([])
@@ -93,9 +100,55 @@ export default function NewSupplierPage() {
 
   useEffect(() => {
     let mounted = true
-    api.getSupplierOnboardingOptions()
-      .then((data) => {
-        if (mounted) setOptions(data)
+    Promise.all([
+      api.getSupplierOnboardingOptions(),
+      editId ? api.getSupplierDetail(editId) : Promise.resolve(null),
+    ])
+      .then(([optionsData, detailData]) => {
+        if (!mounted) return
+        setOptions(optionsData)
+        if (!detailData) return
+
+        setEditingSupplier(detailData)
+        const supplier = detailData.supplier
+        const matchingTester = optionsData.test_numbers.find((tester) => tester.phone_e164 === supplier.phone)
+        const digits = supplier.phone.replace(/\D/g, "")
+        if (matchingTester) {
+          setSelectedTesterId(matchingTester.id)
+          setCountryCode(matchingTester.country_code)
+          setPhone(matchingTester.national_number)
+        } else {
+          const nationalLength = digits.startsWith("91") && digits.length > 10 ? 10 : Math.min(10, digits.length)
+          setCountryCode(digits.slice(0, -nationalLength) || "91")
+          setPhone(digits.slice(-nationalLength))
+        }
+        setShopName(supplier.shop_name || "")
+        setContactName(supplier.contact_name || "")
+        const place = supplier.place || null
+        setResolvedPlace(place)
+        setGoogleMapsUrl(place?.source_url || place?.maps_url || "")
+        setAddress(place?.formatted_address || "")
+        setArea(place?.area || "")
+        setLocation(place?.city || supplier.location || "")
+        setStateName(place?.state || "")
+        setPostalCode(place?.postal_code || "")
+        setPlaceCountryCode(place?.country_code || "IN")
+        setGps(place ? { latitude: place.latitude, longitude: place.longitude } : null)
+        setServiceRadiusKm(Number(place?.service_radius_km || supplier.metadata_json?.service_radius_km || 50))
+        setBusinessType(String(supplier.metadata_json?.business_type || ""))
+        setGstin(String(supplier.metadata_json?.gstin || ""))
+        const productIds = supplier.product_ids?.length
+          ? supplier.product_ids
+          : detailData.offerings.filter((offering) => offering.is_active).map((offering) => offering.catalog_product_id)
+        setSelectedProductIds(productIds)
+        setCapabilityProductId(productIds[0] || "")
+        setProductCapabilities(Object.fromEntries(
+          detailData.offerings.map((offering) => [offering.catalog_product_id, offering.capabilities || {}]),
+        ))
+        setDeliveryAvailable(supplier.delivery_available)
+        setCitiesServed(supplier.cities_served || [])
+        setNotes(supplier.notes || "")
+        setStep(Math.min(3, Math.max(0, Number(supplier.metadata_json?.onboarding_step || 0))))
       })
       .catch((error: Error) => {
         if (mounted) setErrors({ server: error.message || "Could not load fastener products" })
@@ -106,7 +159,7 @@ export default function NewSupplierPage() {
     return () => {
       mounted = false
     }
-  }, [])
+  }, [editId])
 
   const allProducts = useMemo(
     () => options?.product_groups.flatMap((group) => group.products) ?? [],
@@ -117,6 +170,31 @@ export default function NewSupplierPage() {
     () => allProducts.filter((product) => selectedProductIds.includes(product.id)),
     [allProducts, selectedProductIds],
   )
+
+  const capabilityProduct = useMemo(
+    () => selectedProducts.find((product) => product.id === capabilityProductId) || selectedProducts[0] || null,
+    [capabilityProductId, selectedProducts],
+  )
+  const capabilityPageCount = Math.max(1, Math.ceil((capabilityProduct?.supplier_fields.length || 0) / CAPABILITY_PAGE_SIZE))
+  const visibleCapabilityFields = capabilityProduct?.supplier_fields.slice(
+    capabilityPage * CAPABILITY_PAGE_SIZE,
+    (capabilityPage + 1) * CAPABILITY_PAGE_SIZE,
+  ) || []
+  const capabilityCompletedCount = capabilityProduct?.supplier_fields.filter(
+    (field) => (productCapabilities[capabilityProduct.id]?.[field.key] || []).length > 0,
+  ).length || 0
+
+  useEffect(() => {
+    if (!selectedProducts.length) {
+      setCapabilityProductId("")
+      setCapabilityPage(0)
+      return
+    }
+    if (!selectedProducts.some((product) => product.id === capabilityProductId)) {
+      setCapabilityProductId(selectedProducts[0].id)
+      setCapabilityPage(0)
+    }
+  }, [capabilityProductId, selectedProducts])
 
   const visibleGroups = useMemo(() => {
     const query = productSearch.trim().toLowerCase()
@@ -239,6 +317,7 @@ export default function NewSupplierPage() {
     cities_served: deliveryAvailable ? citiesServed : [],
     notes: notes.trim() || null,
     action,
+    onboarding_step: action === "activate" ? 3 : step,
   })
 
   const submit = async (action: CreateSupplierPayload["action"]) => {
@@ -264,13 +343,24 @@ export default function NewSupplierPage() {
     setLoading(true)
     setErrors({})
     try {
-      const result = await api.createSupplier(buildPayload(action))
+      const payload = buildPayload(action)
+      const supplierId = editId
+        ? await (async () => {
+            const updatePayload: Record<string, unknown> = { ...payload }
+            delete updatePayload.phone
+            await api.updateSupplier(editId, {
+              ...updatePayload,
+              is_active: action === "activate" || Boolean(editingSupplier?.supplier.is_active),
+            })
+            return editId
+          })()
+        : (await api.createSupplier(payload)).supplier_id
       toast.success(
         action === "activate"
           ? `${shopName.trim()} is active in the sourcing network`
           : `Draft saved for ${shopName.trim()}`,
       )
-      router.push(`/suppliers/${result.supplier_id}`)
+      router.push(action === "save_draft" ? "/suppliers" : `/suppliers/${supplierId}`)
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not create supplier"
       setErrors({ server: message })
@@ -294,9 +384,11 @@ export default function NewSupplierPage() {
             <ArrowLeft />
           </Button>
           <div>
-            <h1 className="text-2xl font-bold text-foreground">Add supplier</h1>
+            <h1 className="text-2xl font-bold text-foreground">{editId ? "Edit supplier" : "Add supplier"}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Create an admin-managed supplier profile for fastener inquiries.
+              {editId
+                ? "Continue the same guided setup used when this supplier was added."
+                : "Create an admin-managed supplier profile for fastener inquiries."}
             </p>
           </div>
         </header>
@@ -363,7 +455,7 @@ export default function NewSupplierPage() {
                         if (!contactName && tester.label) setContactName(tester.label)
                         clearError("phone")
                       }}
-                      disabled={loading || !options.test_numbers_available}
+                      disabled={loading || Boolean(editId) || !options.test_numbers_available}
                     >
                       <SelectTrigger className="h-12 text-sm">
                         <SelectValue placeholder={options.test_numbers_available ? "Choose a tester" : "Tester directory unavailable"} />
@@ -423,7 +515,7 @@ export default function NewSupplierPage() {
                         }}
                         placeholder="98765 43210"
                         className="min-w-0 flex-1 bg-transparent px-3 text-base text-foreground outline-none placeholder:text-muted-foreground"
-                        disabled={loading}
+                        disabled={loading || Boolean(editId)}
                         readOnly={options?.environment === "staging"}
                       />
                     </div>
@@ -593,43 +685,68 @@ export default function NewSupplierPage() {
                     <p className="text-sm text-muted-foreground">Record verified values for each product. Blank fields remain unknown and do not block matching.</p>
                   </div>
                 </div>
-                <div className="space-y-4">
-                  {selectedProducts.map((product) => (
-                    <section key={product.id} className="rounded-lg border border-border bg-zinc-950/25 p-4">
-                      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-                        <div><h3 className="text-sm font-semibold text-foreground">{product.name}</h3><p className="mt-1 text-xs text-muted-foreground">Uses {product.product_key} specification schema</p></div>
-                        <Badge variant="zinc">{product.supplier_fields.length} fields</Badge>
+                {capabilityProduct && (
+                  <div className="space-y-4">
+                    <div className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                      <div className="space-y-2">
+                        <label className="text-sm font-medium">Product to configure</label>
+                        <Select value={capabilityProduct.id} onValueChange={(value) => { setCapabilityProductId(value); setCapabilityPage(0) }}>
+                          <SelectTrigger className="h-11 text-sm"><SelectValue /></SelectTrigger>
+                          <SelectContent>
+                            {selectedProducts.map((product) => {
+                              const completed = product.supplier_fields.filter((field) => (productCapabilities[product.id]?.[field.key] || []).length > 0).length
+                              return <SelectItem key={product.id} value={product.id}>{product.name} · {completed}/{product.supplier_fields.length}</SelectItem>
+                            })}
+                          </SelectContent>
+                        </Select>
                       </div>
-                      {product.supplier_fields.length === 0 ? (
+                      <div className="min-w-36">
+                        <div className="mb-2 flex items-center justify-between text-xs"><span className="text-muted-foreground">Completed</span><span className="font-semibold text-foreground">{capabilityCompletedCount}/{capabilityProduct.supplier_fields.length}</span></div>
+                        <div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-primary transition-all" style={{ width: `${capabilityProduct.supplier_fields.length ? (capabilityCompletedCount / capabilityProduct.supplier_fields.length) * 100 : 0}%` }} /></div>
+                      </div>
+                    </div>
+
+                    <section className="rounded-lg border border-border bg-zinc-950/20 p-4 sm:p-5">
+                      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+                        <div><h3 className="text-base font-semibold text-foreground">{capabilityProduct.name}</h3><p className="mt-1 text-xs text-muted-foreground">{capabilityProduct.supplier_fields.length ? `Fields ${capabilityPage * CAPABILITY_PAGE_SIZE + 1}-${Math.min((capabilityPage + 1) * CAPABILITY_PAGE_SIZE, capabilityProduct.supplier_fields.length)} of ${capabilityProduct.supplier_fields.length}` : "No capability fields configured"}</p></div>
+                        <Badge variant="zinc">Page {capabilityPage + 1} of {capabilityPageCount}</Badge>
+                      </div>
+                      {capabilityProduct.supplier_fields.length === 0 ? (
                         <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">No supplier capability fields are available. Review this product in Product Specs.</p>
                       ) : (
-                        <div className="space-y-4">
-                          {product.supplier_fields.map((field) => {
-                            const selectedValues = productCapabilities[product.id]?.[field.key] || []
+                        <div className="space-y-5">
+                          {visibleCapabilityFields.map((field) => {
+                            const selectedValues = productCapabilities[capabilityProduct.id]?.[field.key] || []
                             return (
                               <div key={field.key} className="space-y-2">
                                 <div className="flex items-center justify-between gap-3">
                                   <label className="text-sm font-medium">{field.label}{field.unit_type ? ` (${field.unit_type})` : ""}</label>
-                                  {field.options.length > 0 && <button type="button" onClick={() => setCapabilityValues(product.id, field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-primary hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
+                                  {field.options.length > 0 && <button type="button" onClick={() => setCapabilityValues(capabilityProduct.id, field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-primary hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
                                 </div>
                                 {field.options.length > 0 ? (
-                                  <div className="flex flex-wrap gap-2">
+                                  <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1">
                                     {field.options.map((option) => {
                                       const selected = selectedValues.includes(option)
-                                      return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleCapabilityOption(product.id, field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-primary bg-primary/10 text-primary" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
+                                      return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleCapabilityOption(capabilityProduct.id, field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-primary bg-primary/10 text-primary" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
                                     })}
                                   </div>
                                 ) : (
-                                  <Input value={selectedValues.join(", ")} onChange={(event) => setCapabilityValues(product.id, field.key, event.target.value.split(","))} placeholder="Values or range, for example M6-M20" className="h-11 text-sm" />
+                                  <Input value={selectedValues.join(", ")} onChange={(event) => setCapabilityValues(capabilityProduct.id, field.key, event.target.value.split(","))} placeholder="Values or range, for example M6-M20" className="h-11 text-sm" />
                                 )}
                               </div>
                             )
                           })}
                         </div>
                       )}
+                      {capabilityPageCount > 1 && (
+                        <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
+                          <Button type="button" variant="outline" onClick={() => setCapabilityPage((current) => Math.max(0, current - 1))} disabled={capabilityPage === 0}><ChevronLeft />Previous fields</Button>
+                          <Button type="button" variant="outline" onClick={() => setCapabilityPage((current) => Math.min(capabilityPageCount - 1, current + 1))} disabled={capabilityPage >= capabilityPageCount - 1}>Next fields<ChevronRight /></Button>
+                        </div>
+                      )}
                     </section>
-                  ))}
-                </div>
+                  </div>
+                )}
               </section>
             )}
 
@@ -708,14 +825,14 @@ export default function NewSupplierPage() {
           <footer className="flex flex-col-reverse gap-3 border-t border-border px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
             <Button type="button" variant="ghost" onClick={() => submit("save_draft")} disabled={loading} className="h-11 normal-case tracking-normal sm:w-auto">
               {loading ? <Loader2 className="animate-spin" /> : <Save />}
-              Save draft
+              {editingSupplier?.supplier.is_active ? "Save changes" : "Save draft"}
             </Button>
             <div className="flex gap-2">
               {step > 0 && <Button type="button" variant="outline" onClick={() => { setErrors({}); setStep((current) => current - 1) }} disabled={loading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none"><ChevronLeft /> Back</Button>}
               {step < STEPS.length - 1 ? (
                 <Button type="button" variant="orange" onClick={continueToNextStep} disabled={loading || optionsLoading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none">Continue <ChevronRight /></Button>
               ) : (
-                <Button type="button" variant="orange" onClick={() => submit("activate")} disabled={loading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none">{loading ? <Loader2 className="animate-spin" /> : <Send />} Create and activate</Button>
+                <Button type="button" variant="orange" onClick={() => submit("activate")} disabled={loading} className="h-11 flex-1 normal-case tracking-normal sm:flex-none">{loading ? <Loader2 className="animate-spin" /> : <Send />} {editId ? "Save and activate" : "Create and activate"}</Button>
               )}
             </div>
           </footer>
