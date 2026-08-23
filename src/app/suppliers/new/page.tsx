@@ -47,6 +47,13 @@ const STEPS = [
   { title: "Review", description: "Delivery and activation" },
 ]
 
+const STEP_TONES = [
+  { surface: "bg-info/10", marker: "border-info bg-info", icon: "text-info" },
+  { surface: "bg-network/10", marker: "border-network bg-network", icon: "text-network" },
+  { surface: "bg-info/10", marker: "border-info bg-info", icon: "text-info" },
+  { surface: "bg-success/10", marker: "border-success bg-success", icon: "text-success" },
+] as const
+
 const CAPABILITY_PAGE_SIZE = 5
 
 type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "gps" | "businessType" | "products" | "server", string>>
@@ -397,6 +404,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
           {STEPS.map((item, index) => {
             const isCurrent = index === step
             const isComplete = index < step
+            const tone = STEP_TONES[index]
             return (
               <button
                 key={item.title}
@@ -405,13 +413,13 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                 disabled={index > step || loading}
                 className={cn(
                   "min-w-0 border-r border-border px-3 py-3 text-left last:border-r-0 disabled:cursor-default",
-                  isCurrent && "bg-primary/10",
+                  isCurrent && tone.surface,
                 )}
               >
                 <span className="flex items-center gap-2">
                   <span className={cn(
                     "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-bold",
-                    (isCurrent || isComplete) ? "border-primary bg-primary text-white" : "border-border text-muted-foreground",
+                    isComplete ? "border-success bg-success text-white" : isCurrent ? `${tone.marker} text-white` : "border-border text-muted-foreground",
                   )}>
                     {isComplete ? <Check className="h-3.5 w-3.5" /> : index + 1}
                   </span>
@@ -434,7 +442,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
             {step === 0 && (
               <section aria-labelledby="business-step-title" className="space-y-6">
                 <div className="flex items-center gap-3 border-b border-border pb-4">
-                  <Building2 className="h-5 w-5 text-primary" />
+                  <Building2 className="h-5 w-5 text-info" />
                   <div>
                     <h2 id="business-step-title" className="text-lg font-semibold">Business details</h2>
                     <p className="text-sm text-muted-foreground">Use the number the supplier will use to access Yaar.</p>
@@ -608,7 +616,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
             {step === 1 && (
               <section aria-labelledby="products-step-title" className="space-y-5">
                 <div className="flex items-center gap-3 border-b border-border pb-4">
-                  <PackageSearch className="h-5 w-5 text-primary" />
+                  <PackageSearch className="h-5 w-5 text-network" />
                   <div>
                     <h2 id="products-step-title" className="text-lg font-semibold">Exact products supplied</h2>
                     <p className="text-sm text-muted-foreground">Choose verified catalogue products. Configure their available specifications next.</p>
@@ -621,11 +629,11 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                 </div>
 
                 {selectedProducts.length > 0 && (
-                  <div className="rounded-lg border border-primary/20 bg-primary/5 p-3">
+                  <div className="rounded-lg border border-network/20 bg-network/5 p-3">
                     <p className="mb-2 text-xs font-semibold text-muted-foreground">Selected products ({selectedProducts.length})</p>
                     <div className="flex flex-wrap gap-2">
                       {selectedProducts.map((product) => (
-                        <Badge key={product.id} variant="orange" className="gap-1 normal-case tracking-normal">
+                        <Badge key={product.id} variant="network" className="gap-1 normal-case tracking-normal">
                           {product.name}
                           <button type="button" onClick={() => toggleProduct(product.id)} aria-label={`Remove ${product.name}`}><X className="h-3 w-3" /></button>
                         </Badge>
@@ -652,10 +660,10 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                               onClick={() => toggleProduct(product.id)}
                               className={cn(
                                 "flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
-                                !product.schema_ready ? "cursor-not-allowed border-border bg-zinc-950/50 text-muted-foreground/50" : selected ? "border-primary bg-primary/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
+                                !product.schema_ready ? "cursor-not-allowed border-border bg-zinc-950/50 text-muted-foreground/50" : selected ? "border-network bg-network/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
                               )}
                             >
-                              <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border", selected ? "border-primary bg-primary text-white" : "border-zinc-600")}>
+                              <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border", selected ? "border-network bg-network text-white" : "border-zinc-600")}>
                                 {selected && <Check className="h-3.5 w-3.5" />}
                               </span>
                               <span className="flex-1">{product.name}</span>
@@ -679,7 +687,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
             {step === 2 && (
               <section aria-labelledby="capabilities-step-title" className="space-y-5">
                 <div className="flex items-center gap-3 border-b border-border pb-4">
-                  <ListChecks className="h-5 w-5 text-primary" />
+                  <ListChecks className="h-5 w-5 text-info" />
                   <div>
                     <h2 id="capabilities-step-title" className="text-lg font-semibold">Supplier capabilities</h2>
                     <p className="text-sm text-muted-foreground">Record verified values for each product. Blank fields remain unknown and do not block matching.</p>
@@ -702,14 +710,14 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                       </div>
                       <div className="min-w-36">
                         <div className="mb-2 flex items-center justify-between text-xs"><span className="text-muted-foreground">Completed</span><span className="font-semibold text-foreground">{capabilityCompletedCount}/{capabilityProduct.supplier_fields.length}</span></div>
-                        <div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-primary transition-all" style={{ width: `${capabilityProduct.supplier_fields.length ? (capabilityCompletedCount / capabilityProduct.supplier_fields.length) * 100 : 0}%` }} /></div>
+                        <div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-info transition-all" style={{ width: `${capabilityProduct.supplier_fields.length ? (capabilityCompletedCount / capabilityProduct.supplier_fields.length) * 100 : 0}%` }} /></div>
                       </div>
                     </div>
 
                     <section className="rounded-lg border border-border bg-zinc-950/20 p-4 sm:p-5">
                       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
                         <div><h3 className="text-base font-semibold text-foreground">{capabilityProduct.name}</h3><p className="mt-1 text-xs text-muted-foreground">{capabilityProduct.supplier_fields.length ? `Fields ${capabilityPage * CAPABILITY_PAGE_SIZE + 1}-${Math.min((capabilityPage + 1) * CAPABILITY_PAGE_SIZE, capabilityProduct.supplier_fields.length)} of ${capabilityProduct.supplier_fields.length}` : "No capability fields configured"}</p></div>
-                        <Badge variant="zinc">Page {capabilityPage + 1} of {capabilityPageCount}</Badge>
+                        <Badge variant="info">Page {capabilityPage + 1} of {capabilityPageCount}</Badge>
                       </div>
                       {capabilityProduct.supplier_fields.length === 0 ? (
                         <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">No supplier capability fields are available. Review this product in Product Specs.</p>
@@ -721,13 +729,13 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                               <div key={field.key} className="space-y-2">
                                 <div className="flex items-center justify-between gap-3">
                                   <label className="text-sm font-medium">{field.label}{field.unit_type ? ` (${field.unit_type})` : ""}</label>
-                                  {field.options.length > 0 && <button type="button" onClick={() => setCapabilityValues(capabilityProduct.id, field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-primary hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
+                                   {field.options.length > 0 && <button type="button" onClick={() => setCapabilityValues(capabilityProduct.id, field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-info hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
                                 </div>
                                 {field.options.length > 0 ? (
                                   <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1">
                                     {field.options.map((option) => {
                                       const selected = selectedValues.includes(option)
-                                      return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleCapabilityOption(capabilityProduct.id, field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-primary bg-primary/10 text-primary" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
+                                       return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleCapabilityOption(capabilityProduct.id, field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-network bg-network/10 text-network" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
                                     })}
                                   </div>
                                 ) : (
@@ -753,7 +761,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
             {step === 3 && (
               <section aria-labelledby="review-step-title" className="space-y-6">
                 <div className="flex items-center gap-3 border-b border-border pb-4">
-                  <Send className="h-5 w-5 text-primary" />
+                  <Send className="h-5 w-5 text-success" />
                   <div>
                     <h2 id="review-step-title" className="text-lg font-semibold">Review and activate</h2>
                     <p className="text-sm text-muted-foreground">Confirm what Yaar will use when routing fastener inquiries.</p>
@@ -763,18 +771,18 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                 <dl className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-2">
                   <div><dt className="text-xs text-muted-foreground">Business</dt><dd className="mt-1 text-sm font-semibold">{shopName}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">WhatsApp</dt><dd className="mt-1 text-sm font-semibold">{normalizePhoneForApi(phone, countryCode)}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Shop area</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-primary" />{[area, location, postalCode].filter(Boolean).join(", ")}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Shop area</dt><dd className="mt-1 flex items-center gap-1 text-sm font-semibold"><MapPin className="h-3.5 w-3.5 text-network" />{[area, location, postalCode].filter(Boolean).join(", ")}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Verified shop pin</dt><dd className="mt-1 text-sm font-semibold">{gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : "Not selected"}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Matching radius</dt><dd className="mt-1 text-sm font-semibold">{serviceRadiusKm} km</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{selectedProducts.map((product) => <Badge key={product.id} variant="zinc" className="normal-case tracking-normal">{product.name} · {Object.values(productCapabilities[product.id] || {}).filter((values) => values.length > 0).length} capabilities</Badge>)}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{selectedProducts.map((product) => <Badge key={product.id} variant="network" className="normal-case tracking-normal">{product.name} · {Object.values(productCapabilities[product.id] || {}).filter((values) => values.length > 0).length} capabilities</Badge>)}</dd></div>
                 </dl>
 
                 <div className="space-y-3">
                   <span className="text-sm font-medium">Delivery available</span>
                   <div className="inline-grid grid-cols-2 overflow-hidden rounded-md border border-border" role="radiogroup" aria-label="Delivery available">
                     {[true, false].map((value) => (
-                      <button key={String(value)} type="button" role="radio" aria-checked={deliveryAvailable === value} onClick={() => setDeliveryAvailable(value)} className={cn("h-11 min-w-28 border-r border-border px-4 text-sm font-medium last:border-r-0", deliveryAvailable === value ? "bg-primary text-white" : "bg-zinc-900/40 text-muted-foreground")}>{value ? "Yes" : "No"}</button>
+                      <button key={String(value)} type="button" role="radio" aria-checked={deliveryAvailable === value} onClick={() => setDeliveryAvailable(value)} className={cn("h-11 min-w-28 border-r border-border px-4 text-sm font-medium last:border-r-0", deliveryAvailable === value ? "bg-network text-white" : "bg-zinc-900/40 text-muted-foreground")}>{value ? "Yes" : "No"}</button>
                     ))}
                   </div>
                 </div>
@@ -784,7 +792,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-3">
                         <label htmlFor="service-radius" className="text-sm font-medium">Service radius</label>
-                        <span className="text-sm font-semibold text-primary">{serviceRadiusKm} km</span>
+                        <span className="text-sm font-semibold text-network">{serviceRadiusKm} km</span>
                       </div>
                       <input
                         id="service-radius"
@@ -794,7 +802,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                         step="5"
                         value={serviceRadiusKm}
                         onChange={(event) => setServiceRadiusKm(Number(event.target.value))}
-                        className="w-full accent-orange-500"
+                        className="w-full accent-teal-500"
                       />
                       <p className="text-xs text-muted-foreground">Only buyers inside this distance from the verified shop pin are eligible.</p>
                     </div>

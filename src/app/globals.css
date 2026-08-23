@@ -40,6 +40,10 @@
   --color-foreground: hsl(var(--foreground));
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-info: hsl(var(--info));
+  --color-network: hsl(var(--network));
+  --color-success: hsl(var(--success));
+  --color-warning: hsl(var(--warning));
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-destructive: hsl(var(--destructive));
@@ -66,6 +70,10 @@
   --popover-foreground: 0 0% 98%;
   --primary: 24.6 95% 53.1%;  /* orange-500 #f97316 */
   --primary-foreground: 0 0% 100%;
+  --info: 217 91% 60%;        /* blue-500: neutral operational information */
+  --network: 173 80% 40%;     /* teal-500: routing, maps, and supplier network */
+  --success: 142 71% 45%;     /* green-500: healthy, active, and completed */
+  --warning: 38 92% 50%;      /* amber-500: pending and time-sensitive */
   --secondary: 240 5.9% 10%;  /* deep zinc-900 */
   --secondary-foreground: 0 0% 98%;
   --muted: 240 5.9% 10%;      /* deep zinc-900 */

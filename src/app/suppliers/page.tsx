@@ -273,12 +273,12 @@ function SuppliersContent() {
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h3 className="text-foreground font-black text-xs uppercase tracking-wider flex items-center gap-1.5">
-                  <Truck className="text-[#f97316]" size={14} />
+                  <Truck className="text-network" size={14} />
                   Supplier Category Capacity
                 </h3>
                 <p className="text-[9px] text-muted-foreground font-bold uppercase tracking-wider mt-0.5">Verified supplier capacity count by product segment</p>
               </div>
-              <Badge variant="orange" className="text-[9px] font-black tracking-widest uppercase">Capacity SLAs</Badge>
+              <Badge variant="network" className="text-[9px] font-black tracking-widest uppercase">Capacity SLAs</Badge>
             </div>
             
             {/* Custom Interactive SVG Vertical Column Chart */}
@@ -315,7 +315,7 @@ function SuppliersContent() {
                         width={colWidth}
                         height={height}
                         rx="1.5"
-                        fill={isHovered ? "hsl(var(--primary))" : "hsl(var(--primary) / 0.85)"}
+                        fill={isHovered ? "hsl(var(--network))" : "hsl(var(--network) / 0.8)"}
                         initial={{ height: 0, y: 100 }}
                         animate={{ height, y }}
                         transition={{ duration: 0.5, ease: "easeOut" }}
@@ -326,7 +326,7 @@ function SuppliersContent() {
                         x={x + colWidth / 2} 
                         y="112" 
                         textAnchor="middle"
-                        className={`font-sans font-black text-[8px] tracking-wide uppercase transition-colors duration-200 ${isHovered ? "fill-primary" : "fill-muted-foreground"}`}
+                        className={`font-sans font-black text-[8px] tracking-wide uppercase transition-colors duration-200 ${isHovered ? "fill-network" : "fill-muted-foreground"}`}
                       >
                         {d.category.length > 8 ? d.category.substring(0, 6) + ".." : d.category}
                       </text>
@@ -336,7 +336,7 @@ function SuppliersContent() {
                         x={x + colWidth / 2} 
                         y={y - 5} 
                         textAnchor="middle"
-                        className={`font-mono text-[8px] font-bold transition-colors duration-200 ${isHovered ? "fill-primary font-black" : "fill-muted-foreground"}`}
+                        className={`font-mono text-[8px] font-bold transition-colors duration-200 ${isHovered ? "fill-network font-black" : "fill-muted-foreground"}`}
                       >
                         {d.count}
                       </text>
@@ -367,8 +367,8 @@ function SuppliersContent() {
                 <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">Active Suppliers</p>
                 <h3 className="text-2xl font-black text-foreground mt-1">{activeSuppliersCount}</h3>
               </div>
-              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-primary font-black uppercase">
-                <CheckCircle size={11} className="text-[#f97316]" />
+              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-success font-black uppercase">
+                <CheckCircle size={11} className="text-success" />
                 <span>{totalSuppliersCount > 0 ? ((activeSuppliersCount / totalSuppliersCount) * 100).toFixed(0) : 0}% Dispatching</span>
               </div>
             </div>
@@ -379,8 +379,8 @@ function SuppliersContent() {
                 <p className="text-[8px] font-black text-muted-foreground uppercase tracking-widest">Pending Verification</p>
                 <h3 className="text-2xl font-black text-foreground mt-1">{pendingSuppliersCount}</h3>
               </div>
-              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-primary font-black uppercase">
-                <AlertCircle size={11} className="text-primary" />
+              <div className="flex items-center gap-1.5 mt-2 text-[9px] text-warning font-black uppercase">
+                <AlertCircle size={11} className="text-warning" />
                 <span>Onboarding Queue</span>
               </div>
             </div>
@@ -541,7 +541,7 @@ function SuppliersContent() {
                   <TableCell>
                     <div className="flex flex-wrap gap-1 max-w-[200px]">
                       {supplier.categories.map((c, i) => (
-                        <Badge key={i} variant="zinc">
+                        <Badge key={i} variant="network">
                           {c}
                         </Badge>
                       ))}
@@ -551,7 +551,7 @@ function SuppliersContent() {
                   {/* Delivery status */}
                   <TableCell>
                     {supplier.delivery_available ? (
-                      <span className="flex items-center gap-1.5 text-xs text-[#ea580c] font-black">
+                      <span className="flex items-center gap-1.5 text-xs text-info font-black">
                         <Truck size={12} />
                         <span>Delivery</span>
                       </span>
@@ -571,7 +571,7 @@ function SuppliersContent() {
                   <TableCell>
                     {supplier.is_active ? (
                       <span className="inline-flex items-center gap-1.5 text-xs font-black text-foreground">
-                        <span className="w-2 h-2 rounded-full bg-primary animate-pulse" />
+                        <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
                         <span>Active</span>
                       </span>
                     ) : (

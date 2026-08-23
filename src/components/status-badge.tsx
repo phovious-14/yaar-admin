@@ -17,28 +17,30 @@ export default function StatusBadge({ status, className }: StatusBadgeProps) {
       case "approved":
       case "replied":
       case "valid":
-        return "bg-black text-white border-black font-extrabold"
+        return "border-success/30 bg-success/10 text-success font-extrabold"
 
       // Active / Ready (Orange Highlight Accent)
       case "ready to route":
       case "active":
       case "sent":
-        return "bg-orange-50 text-[#ea580c] border-[#f97316]/30 font-bold"
+        return "border-network/30 bg-network/10 text-network font-bold"
 
       // In Progress / Waiting (Neutral Grays)
       case "waiting for quotes":
       case "routed to suppliers":
       case "buyer reviewing":
       case "clarifying specs":
-        return "bg-zinc-100 text-zinc-700 border-zinc-200"
+        return "border-info/30 bg-info/10 text-info"
 
       // Attention required (Dashed Orange Border)
       case "human review":
       case "pending":
-      case "failed":
       case "needs clarification":
       case "quote incomplete":
-        return "bg-orange-50/20 text-[#ea580c] border border-dashed border-[#f97316] font-semibold"
+        return "border border-warning/40 bg-warning/10 text-warning font-semibold"
+
+      case "failed":
+        return "border border-red-500/40 bg-red-500/10 text-red-400 font-semibold"
 
       // Muted / Inactive (Light zinc)
       case "cancelled":
@@ -46,7 +48,7 @@ export default function StatusBadge({ status, className }: StatusBadgeProps) {
       case "inactive":
       case "invalid":
       default:
-        return "bg-zinc-50 text-zinc-400 border-zinc-200"
+        return "border-zinc-700 bg-zinc-900/60 text-zinc-400"
     }
   }
 
@@ -56,16 +58,23 @@ export default function StatusBadge({ status, className }: StatusBadgeProps) {
       case "approved":
       case "replied":
       case "valid":
-        return "bg-white"
+        return "bg-success"
       case "ready to route":
       case "active":
       case "sent":
+        return "bg-network"
       case "human review":
       case "pending":
-      case "failed":
       case "needs clarification":
       case "quote incomplete":
-        return "bg-[#f97316]"
+        return "bg-warning"
+      case "waiting for quotes":
+      case "routed to suppliers":
+      case "buyer reviewing":
+      case "clarifying specs":
+        return "bg-info"
+      case "failed":
+        return "bg-red-500"
       default:
         return "bg-zinc-400"
     }

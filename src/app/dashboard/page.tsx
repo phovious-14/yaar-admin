@@ -209,6 +209,7 @@ export default function DashboardPage() {
                 value={metrics.total_inquiries}
                 icon={FileText}
                 description="Lifetime inquiries processed"
+                tone="info"
                 onClick={() => router.push("/inquiries")}
               />
             </motion.div>
@@ -220,6 +221,7 @@ export default function DashboardPage() {
                 icon={Clock}
                 description="Currently active in workflow"
                 highlight
+                tone="warning"
                 onClick={() => router.push("/inquiries?status=open")}
               />
             </motion.div>
@@ -230,6 +232,7 @@ export default function DashboardPage() {
                 value={metrics.inquiries_waiting_for_supplier_replies}
                 icon={MessageCircle}
                 description="Awaiting quotes from suppliers"
+                tone="network"
                 onClick={() => router.push("/inquiries?status=waiting_for_quotes")}
               />
             </motion.div>
@@ -241,7 +244,7 @@ export default function DashboardPage() {
                 icon={ShieldAlert}
                 description="Low AI confidence or routing error"
                 highlight={metrics.inquiries_needing_human_review > 0}
-                className={metrics.inquiries_needing_human_review > 0 ? "border-red-500/30 bg-red-950/20 text-red-400" : ""}
+                tone="danger"
                 onClick={() => router.push("/human-review")}
               />
             </motion.div>
@@ -256,6 +259,7 @@ export default function DashboardPage() {
                   label: "received in last 24h",
                   isPositive: true
                 }}
+                tone="success"
                 onClick={() => router.push("/quotes")}
               />
             </motion.div>
@@ -266,6 +270,7 @@ export default function DashboardPage() {
                 value={metrics.suppliers_onboarded}
                 icon={Users}
                 description="Suppliers verified & active"
+                tone="success"
                 onClick={() => router.push("/suppliers?active=true")}
               />
             </motion.div>
@@ -277,7 +282,7 @@ export default function DashboardPage() {
                 icon={UserCheck}
                 description="Awaiting onboarding approval"
                 highlight={metrics.pending_supplier_registrations > 0}
-                className={metrics.pending_supplier_registrations > 0 ? "border-primary/30 bg-primary/10 text-primary" : ""}
+                tone="warning"
                 onClick={() => router.push("/suppliers?verification_status=pending")}
               />
             </motion.div>
@@ -288,6 +293,7 @@ export default function DashboardPage() {
                 value={metrics.total_buyers}
                 icon={Building}
                 description="Registered buyer businesses"
+                tone="info"
                 onClick={() => router.push("/buyers")}
               />
             </motion.div>
