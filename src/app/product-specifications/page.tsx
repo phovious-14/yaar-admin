@@ -2,7 +2,7 @@
 
 import { ChangeEvent, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, FileUp, ListChecks, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, Send, Sparkles, Trash2 } from "lucide-react"
+import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, ChevronLeft, ChevronRight, FileUp, ListChecks, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, Send, Sparkles, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
@@ -31,6 +31,7 @@ export default function ProductSpecificationsPage() {
   const [aliases, setAliases] = useState<string[]>([])
   const [sourceSummary, setSourceSummary] = useState("")
   const [fields, setFields] = useState<ProductSpecificationField[]>([quantityField()])
+  const [activeFieldIndex, setActiveFieldIndex] = useState(0)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewAnswers, setPreviewAnswers] = useState<Record<string, unknown>>({})
   const [previewValue, setPreviewValue] = useState("")
@@ -41,6 +42,7 @@ export default function ProductSpecificationsPage() {
     setSelectedId(id); setDetail(data); setProductKey(data.product_key); setProductName(active?.product_name || data.product_name)
     setAliases(active?.aliases || data.aliases); setSourceSummary(active?.source_summary || "")
     setFields((active?.fields || []).map((field, index) => ({ ...field, display_order: index })))
+    setActiveFieldIndex(0)
     setPreview(null); setPreviewAnswers({}); setPreviewValue("")
   }
 
@@ -65,9 +67,18 @@ export default function ProductSpecificationsPage() {
     return term ? specs.filter((spec) => [spec.product_name, spec.product_key, ...spec.aliases].some((value) => value.toLowerCase().includes(term))) : specs
   }, [query, specs])
 
-  const startNew = () => { setSelectedId(null); setDetail(null); setProductKey(""); setProductName(""); setAliases([]); setSourceSummary(""); setFields([quantityField()]); setPreview(null); setPreviewAnswers({}) }
+  const startNew = () => { setSelectedId(null); setDetail(null); setProductKey(""); setProductName(""); setAliases([]); setSourceSummary(""); setFields([quantityField()]); setActiveFieldIndex(0); setPreview(null); setPreviewAnswers({}) }
   const updateField = (index: number, patch: Partial<ProductSpecificationField>) => setFields((current) => current.map((field, fieldIndex) => fieldIndex === index ? { ...field, ...patch } : field))
-  const moveField = (index: number, direction: -1 | 1) => setFields((current) => { const target = index + direction; if (target < 0 || target >= current.length) return current; const next = [...current]; [next[index], next[target]] = [next[target], next[index]]; return next.map((field, order) => ({ ...field, display_order: order })) })
+  const moveField = (index: number, direction: -1 | 1) => setFields((current) => { const target = index + direction; if (target < 0 || target >= current.length) return current; const next = [...current]; [next[index], next[target]] = [next[target], next[index]]; setActiveFieldIndex(target); return next.map((field, order) => ({ ...field, display_order: order })) })
+  const addField = () => { setActiveFieldIndex(fields.length); setFields((current) => [...current, blankField(current.length)]) }
+  const removeField = (index: number) => {
+    setFields((current) => current.filter((_, fieldIndex) => fieldIndex !== index).map((field, order) => ({ ...field, display_order: order })))
+    setActiveFieldIndex((current) => Math.min(current, Math.max(0, fields.length - 2)))
+  }
+
+  const activeField = fields[activeFieldIndex] || null
+  const requiredFieldCount = fields.filter((field) => field.requirement_level === "required" && field.is_active).length
+  const conditionalFieldCount = fields.filter((field) => field.requirement_level === "conditional" && field.is_active).length
 
   const saveDraft = async () => {
     if (!productKey.trim() || !productName.trim()) return toast.error("Add a product key and product name")
@@ -147,7 +158,76 @@ export default function ProductSpecificationsPage() {
       <main className="min-w-0 border-b border-border xl:border-r 2xl:border-b-0">
         <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-end"><div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2"><FieldLabel text="Product name"><Input value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="Hex bolts" disabled={detail?.status === "archived"} /></FieldLabel><FieldLabel text="Product key"><Input value={productKey} onChange={(event) => setProductKey(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} disabled={!!selectedId} placeholder="bolts" /></FieldLabel><div className="sm:col-span-2"><FieldLabel text="Aliases"><Input value={aliases.join(", ")} onChange={(event) => setAliases(splitValues(event.target.value))} placeholder="bolt, hex bolt, machine bolt" disabled={detail?.status === "archived"} /></FieldLabel></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={saveDraft} disabled={saving || detail?.status === "archived"}>{saving ? <Loader2 className="animate-spin" /> : <Save />}Save draft</Button><Button onClick={publish} disabled={saving || !detail?.draft_version || detail?.status === "archived"}><Send />Publish</Button>{detail?.status === "archived" ? <><Button variant="outline" onClick={restoreProduct} disabled={saving}><RotateCcw />Restore</Button><Button variant="destructive" onClick={deleteProduct} disabled={saving || !detail.can_delete} title={detail.can_delete ? "Permanently delete" : "Referenced products stay archived"}><Trash2 />Delete</Button></> : detail ? <Button variant="outline" onClick={archiveProduct} disabled={saving}><Archive />Archive</Button> : null}</div></div>
         <div className="border-b border-border px-4 py-3"><FieldLabel text="Change note"><Input value={sourceSummary} onChange={(event) => setSourceSummary(event.target.value)} placeholder="Why this version is changing" /></FieldLabel></div>
-        <div className="p-4"><div className="mb-3 flex items-center justify-between"><div><h2 className="text-sm font-black text-foreground">Question sequence</h2><p className="mt-1 text-[10px] text-muted-foreground">All active required fields block routing until answered.</p></div><Button size="sm" variant="outline" onClick={() => setFields((current) => [...current, blankField(current.length)])}><Plus />Add field</Button></div><div className="space-y-3">{fields.map((field, index) => <FieldEditor key={`${field.key}-${index}`} field={field} index={index} count={fields.length} update={(patch) => updateField(index, patch)} move={(direction) => moveField(index, direction)} remove={() => setFields((current) => current.filter((_, fieldIndex) => fieldIndex !== index))} />)}</div></div>
+        <div className="p-4">
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-black text-foreground">Question sequence</h2>
+              <p className="mt-1 text-[10px] text-muted-foreground">Select one field to edit. Active required fields block routing until answered.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="info">{fields.length} fields</Badge>
+              <Badge variant="destructive">{requiredFieldCount} required</Badge>
+              {conditionalFieldCount > 0 && <Badge variant="warning">{conditionalFieldCount} conditional</Badge>}
+              <Button size="sm" variant="outline" onClick={addField}><Plus />Add field</Button>
+            </div>
+          </div>
+
+          <div className="grid overflow-hidden rounded-lg border border-border bg-zinc-950/20 lg:grid-cols-[230px_minmax(0,1fr)]">
+            <nav aria-label="Specification fields" className="max-h-[560px] overflow-y-auto border-b border-border p-2 lg:border-b-0 lg:border-r">
+              {fields.map((field, index) => {
+                const selected = activeFieldIndex === index
+                return (
+                  <button
+                    key={`${field.key}-${index}`}
+                    type="button"
+                    onClick={() => setActiveFieldIndex(index)}
+                    aria-current={selected ? "step" : undefined}
+                    className={`mb-1 w-full rounded-md border px-3 py-2.5 text-left transition-colors ${selected ? "border-info/40 bg-info/10" : "border-transparent hover:border-border hover:bg-zinc-900/50"}`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded text-[10px] font-black ${selected ? "bg-info text-white" : "bg-zinc-900 text-muted-foreground"}`}>{index + 1}</span>
+                      <span className="min-w-0 flex-1 truncate text-xs font-bold text-foreground">{field.label || field.key || "Untitled field"}</span>
+                      {!field.is_active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-600" title="Inactive" />}
+                    </div>
+                    <p className="mt-1.5 truncate pl-8 text-[9px] text-muted-foreground">{field.question || "Question not written"}</p>
+                    <div className="mt-2 flex items-center gap-1.5 pl-8">
+                      <Badge variant={field.requirement_level === "required" ? "destructive" : field.requirement_level === "conditional" ? "warning" : "zinc"}>{field.requirement_level}</Badge>
+                      <span className="text-[9px] text-muted-foreground">{field.input_type.replace("_", " ")}</span>
+                    </div>
+                  </button>
+                )
+              })}
+            </nav>
+
+            <div className="min-w-0 p-3 sm:p-4">
+              {activeField ? (
+                <FieldEditor
+                  key={`${activeField.key}-${activeFieldIndex}`}
+                  field={activeField}
+                  index={activeFieldIndex}
+                  count={fields.length}
+                  update={(patch) => updateField(activeFieldIndex, patch)}
+                  move={(direction) => moveField(activeFieldIndex, direction)}
+                  remove={() => removeField(activeFieldIndex)}
+                />
+              ) : (
+                <div className="flex min-h-64 flex-col items-center justify-center rounded-md border border-dashed border-border text-center">
+                  <ListChecks className="mb-3 text-muted-foreground" />
+                  <p className="text-sm font-bold text-foreground">No fields configured</p>
+                  <Button size="sm" variant="outline" className="mt-3" onClick={addField}><Plus />Add first field</Button>
+                </div>
+              )}
+
+              {activeField && fields.length > 1 && (
+                <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+                  <Button size="sm" variant="outline" onClick={() => setActiveFieldIndex((current) => Math.max(0, current - 1))} disabled={activeFieldIndex === 0}><ChevronLeft />Previous</Button>
+                  <span className="text-[10px] font-bold text-muted-foreground">Field {activeFieldIndex + 1} of {fields.length}</span>
+                  <Button size="sm" variant="outline" onClick={() => setActiveFieldIndex((current) => Math.min(fields.length - 1, current + 1))} disabled={activeFieldIndex === fields.length - 1}>Next<ChevronRight /></Button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       </main>
 
       <aside className="p-4 xl:col-span-2 xl:grid xl:grid-cols-2 xl:gap-6 2xl:col-span-1 2xl:block">
