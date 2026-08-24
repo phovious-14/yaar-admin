@@ -276,6 +276,7 @@ export interface WhatsAppRoutingRule {
   released_by: string | null
   release_notes: string | null
   status_forward_until: string | null
+  staging_cleanup_pending: boolean
   created_at: string | null
   updated_at: string | null
 }
@@ -289,6 +290,25 @@ export interface WhatsAppRoutingSettings {
   quarantined_count: number
   expiring_soon_count: number
   items: WhatsAppRoutingRule[]
+}
+
+export interface SupplierPromotionPreview {
+  promotion_id: string
+  status: "ready" | "blocked" | "completed"
+  source_revision: string
+  ready: boolean
+  checks: Array<{ key: string; label: string; ok: boolean; detail: string }>
+  conflicts: Array<{ key: string; message: string }>
+  profile: {
+    shop_name: string | null
+    phone_e164: string
+    location: string | null
+    maps_url: string | null
+    service_radius_km: number | null
+    product_count: number
+    capability_count: number
+    products: Array<string | null>
+  }
 }
 
 export interface SupplierDetail {
@@ -944,13 +964,26 @@ export const api = {
     })
   },
 
+  async previewWhatsAppSupplierPromotion(id: string): Promise<SupplierPromotionPreview> {
+    return apiRequest<SupplierPromotionPreview>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/preview`, {
+      method: "POST",
+    })
+  },
+
   async releaseWhatsAppRoutingNumber(id: string, payload: {
-    confirm_no_active_staging_work: boolean
-    notes: string
-  }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
-    return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release`, {
+    promotion_id: string
+    confirm_profile_transfer: boolean
+    notes?: string
+  }): Promise<{ status: string; rule: WhatsAppRoutingRule; promotion_id: string; staging_acknowledged: boolean }> {
+    return apiRequest<{ status: string; rule: WhatsAppRoutingRule; promotion_id: string; staging_acknowledged: boolean }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/confirm`, {
       method: "POST",
       body: JSON.stringify(payload),
+    })
+  },
+
+  async retryWhatsAppSupplierCleanup(id: string): Promise<{ status: string; promotion_id: string }> {
+    return apiRequest<{ status: string; promotion_id: string }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/cleanup`, {
+      method: "POST",
     })
   },
 
