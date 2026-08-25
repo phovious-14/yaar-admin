@@ -46,6 +46,19 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
 
   const responseHeaders = new Headers(response.headers)
   responseHeaders.set("x-yaar-admin-environment", environment)
+  if (!response.ok) {
+    const event = JSON.stringify({
+      level: response.status >= 500 ? "error" : "warning",
+      message: "admin_backend_response_failed",
+      environment,
+      method: request.method,
+      path: `/admin/api/${path.join("/")}`,
+      status: response.status,
+      requestId: request.headers.get("x-vercel-id"),
+    })
+    if (response.status >= 500) console.error(event)
+    else console.warn(event)
+  }
   return new NextResponse(response.body, {
     status: response.status,
     headers: responseHeaders,

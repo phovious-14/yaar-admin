@@ -36,6 +36,7 @@ import {
   type SupplierOnboardingOptions,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
+import { hydrateSupplierProducts, serializeSupplierProducts } from "@/lib/supplier-editor-contract"
 import type { SupplierCoordinates } from "@/components/supplier-location-picker"
 
 const SupplierLocationPicker = dynamic(() => import("@/components/supplier-location-picker"), { ssr: false })
@@ -144,14 +145,10 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
         setServiceRadiusKm(Number(place?.service_radius_km || supplier.metadata_json?.service_radius_km || 50))
         setBusinessType(String(supplier.metadata_json?.business_type || ""))
         setGstin(String(supplier.metadata_json?.gstin || ""))
-        const productIds = supplier.product_ids?.length
-          ? supplier.product_ids
-          : detailData.offerings.filter((offering) => offering.is_active).map((offering) => offering.catalog_product_id)
-        setSelectedProductIds(productIds)
-        setCapabilityProductId(productIds[0] || "")
-        setProductCapabilities(Object.fromEntries(
-          detailData.offerings.map((offering) => [offering.catalog_product_id, offering.capabilities || {}]),
-        ))
+        const productState = hydrateSupplierProducts(optionsData, detailData)
+        setSelectedProductIds(productState.selectedProductIds)
+        setCapabilityProductId(productState.selectedProductIds[0] || "")
+        setProductCapabilities(productState.productCapabilities)
         setDeliveryAvailable(supplier.delivery_available)
         setCitiesServed(supplier.cities_served || [])
         setNotes(supplier.notes || "")
@@ -292,40 +289,41 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
     setStep((current) => Math.min(current + 1, STEPS.length - 1))
   }
 
-  const buildPayload = (action: CreateSupplierPayload["action"]): CreateSupplierPayload => ({
-    phone: normalizePhoneForApi(phone, countryCode),
-    shop_name: shopName.trim(),
-    contact_name: contactName.trim() || null,
-    location: location.trim() || null,
-    gps,
-    service_radius_km: serviceRadiusKm,
-    place: gps ? {
-      ...(resolvedPlace || { provider: "manual" }),
-      source_url: googleMapsUrl.trim() || resolvedPlace?.source_url || null,
-      maps_url: resolvedPlace?.maps_url || null,
-      display_name: shopName.trim() || resolvedPlace?.display_name || null,
-      formatted_address: address.trim() || resolvedPlace?.formatted_address || null,
-      area: area.trim() || null,
-      city: location.trim() || null,
-      state: stateName.trim() || null,
-      postal_code: postalCode.trim() || null,
-      country_code: placeCountryCode || null,
-      latitude: gps.latitude,
-      longitude: gps.longitude,
-    } : null,
-    business_type: businessType || null,
-    gstin: gstin.trim().toUpperCase() || null,
-    product_ids: selectedProductIds,
-    product_capabilities: Object.fromEntries(
-      selectedProductIds.map((productId) => [productId, productCapabilities[productId] || {}]),
-    ),
-    custom_products: [],
-    delivery_available: deliveryAvailable,
-    cities_served: deliveryAvailable ? citiesServed : [],
-    notes: notes.trim() || null,
-    action,
-    onboarding_step: action === "activate" ? 3 : step,
-  })
+  const buildPayload = (action: CreateSupplierPayload["action"]): CreateSupplierPayload => {
+    if (!options) throw new Error("Supplier catalog is still loading")
+    const products = serializeSupplierProducts(options, selectedProductIds, productCapabilities)
+    return {
+      phone: normalizePhoneForApi(phone, countryCode),
+      shop_name: shopName.trim(),
+      contact_name: contactName.trim() || null,
+      location: location.trim() || null,
+      gps,
+      service_radius_km: serviceRadiusKm,
+      place: gps ? {
+        ...(resolvedPlace || { provider: "manual" }),
+        source_url: googleMapsUrl.trim() || resolvedPlace?.source_url || null,
+        maps_url: resolvedPlace?.maps_url || null,
+        display_name: shopName.trim() || resolvedPlace?.display_name || null,
+        formatted_address: address.trim() || resolvedPlace?.formatted_address || null,
+        area: area.trim() || null,
+        city: location.trim() || null,
+        state: stateName.trim() || null,
+        postal_code: postalCode.trim() || null,
+        country_code: placeCountryCode || null,
+        latitude: gps.latitude,
+        longitude: gps.longitude,
+      } : null,
+      business_type: businessType || null,
+      gstin: gstin.trim().toUpperCase() || null,
+      ...products,
+      custom_products: [],
+      delivery_available: deliveryAvailable,
+      cities_served: deliveryAvailable ? citiesServed : [],
+      notes: notes.trim() || null,
+      action,
+      onboarding_step: action === "activate" ? 3 : step,
+    }
+  }
 
   const submit = async (action: CreateSupplierPayload["action"]) => {
     if (!phone.trim() || !shopName.trim()) {

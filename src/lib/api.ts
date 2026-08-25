@@ -1,5 +1,10 @@
 // API client for Yaar Admin Panel
 
+import {
+  assertSupplierEditorContract,
+  type SupplierEditorContract,
+} from "@/lib/supplier-editor-contract"
+
 export interface Inquiry {
   id: string
   short_code: string
@@ -136,6 +141,7 @@ export interface SupplierPlace {
 }
 
 export interface SupplierOnboardingOptions {
+  contract: SupplierEditorContract
   environment: "local" | "staging" | "production"
   test_numbers_available: boolean
   test_numbers: Array<{
@@ -312,6 +318,7 @@ export interface SupplierPromotionPreview {
 }
 
 export interface SupplierDetail {
+  contract: SupplierEditorContract
   supplier: {
     id: string
     shop_name: string
@@ -589,6 +596,21 @@ async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T
   return response.json() as Promise<T>;
 }
 
+let supplierEditorContractRequest: Promise<SupplierEditorContract> | null = null
+
+async function requireSupplierEditorContract(): Promise<SupplierEditorContract> {
+  supplierEditorContractRequest ??= apiRequest<SupplierEditorContract>("/admin/api/contracts/supplier-editor")
+    .then((contract) => {
+      assertSupplierEditorContract(contract)
+      return contract
+    })
+    .catch((error) => {
+      supplierEditorContractRequest = null
+      throw error
+    })
+  return supplierEditorContractRequest
+}
+
 export const api = {
   // Auth
   async login(payload: Record<string, any>): Promise<{ status: string }> {
@@ -695,11 +717,15 @@ export const api = {
   },
 
   async getSupplierDetail(id: string): Promise<SupplierDetail> {
-    return apiRequest<SupplierDetail>(`/admin/api/suppliers/${id}`);
+    const detail = await apiRequest<SupplierDetail>(`/admin/api/suppliers/${id}`)
+    assertSupplierEditorContract(detail.contract)
+    return detail
   },
 
   async getSupplierOnboardingOptions(): Promise<SupplierOnboardingOptions> {
-    return apiRequest<SupplierOnboardingOptions>("/admin/api/supplier-onboarding/options")
+    const options = await apiRequest<SupplierOnboardingOptions>("/admin/api/supplier-onboarding/options")
+    assertSupplierEditorContract(options.contract)
+    return options
   },
 
   async resolveGoogleMapsPlace(url: string): Promise<SupplierPlace> {
@@ -771,6 +797,7 @@ export const api = {
   },
 
   async getProductSpecifications(): Promise<ProductSpecificationSummary[]> {
+    await requireSupplierEditorContract()
     return apiRequest<ProductSpecificationSummary[]>("/admin/api/product-specifications")
   },
 
