@@ -264,6 +264,28 @@ export interface ProductSpecificationDetail extends Omit<ProductSpecificationSum
   }>
 }
 
+export interface ProductSchemaReleaseAssessment {
+  ready: boolean
+  state: "current" | "missing" | "changed"
+  product_key: string
+  product_name: string
+  source_version: number
+  source_schema_sha256: string
+  production_version: number | null
+  production_schema_sha256: string | null
+  changes: {
+    added_fields: string[]
+    removed_fields: string[]
+    changed_fields: string[]
+  }
+  supplier_impact: {
+    active_offerings: number
+    offerings_needing_review: number
+  }
+  blockers: Array<{ key: string; message: string }>
+  warnings: Array<{ key: string; message: string }>
+}
+
 export interface WhatsAppRoutingRule {
   id: string
   country_code: string
@@ -305,6 +327,7 @@ export interface SupplierPromotionPreview {
   ready: boolean
   checks: Array<{ key: string; label: string; ok: boolean; detail: string }>
   conflicts: Array<{ key: string; message: string }>
+  warnings: Array<{ key: string; message: string }>
   profile: {
     shop_name: string | null
     phone_e164: string
@@ -314,6 +337,13 @@ export interface SupplierPromotionPreview {
     product_count: number
     capability_count: number
     products: Array<string | null>
+    product_releases: Array<{
+      catalog_product_id: string
+      product_name: string
+      schema_version: number
+      schema_release_sha256: string | null
+      ready: boolean
+    }>
   }
 }
 
@@ -372,6 +402,8 @@ export interface SupplierProductOffering {
   product_key: string
   product_specification_id: string | null
   schema_version: number | null
+  schema_release_sha256: string | null
+  schema_ready: boolean
   schema_status: "draft" | "published" | "archived" | "missing"
   capabilities: Record<string, string[]>
   is_active: boolean
@@ -821,6 +853,27 @@ export const api = {
 
   async publishProductSpecification(id: string): Promise<{ status: string; template: Record<string, unknown> }> {
     return apiRequest(`/admin/api/product-specifications/${id}/publish`, { method: "POST" })
+  },
+
+  async previewProductSchemaProductionRelease(id: string): Promise<ProductSchemaReleaseAssessment> {
+    return apiRequest(`/admin/api/product-specifications/${id}/production/preview`, {
+      method: "POST",
+    })
+  },
+
+  async pushProductSchemaToProduction(id: string): Promise<{
+    status: "released" | "already_released"
+    release_id: string
+    product_key: string
+    source_version: number
+    source_schema_sha256: string
+    production_version: number
+    assessment: ProductSchemaReleaseAssessment
+  }> {
+    return apiRequest(`/admin/api/product-specifications/${id}/production/push`, {
+      method: "POST",
+      body: JSON.stringify({ confirm_tested: true }),
+    })
   },
 
   async archiveProductSpecification(id: string): Promise<{ status: string; product_status: string }> {

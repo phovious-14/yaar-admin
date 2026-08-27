@@ -2,14 +2,15 @@
 
 import { ChangeEvent, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, ChevronLeft, ChevronRight, FileUp, ListChecks, Loader2, Plus, RefreshCw, RotateCcw, Save, Search, Send, Sparkles, Trash2 } from "lucide-react"
+import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, ChevronLeft, ChevronRight, FileUp, ListChecks, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Save, Search, Send, Sparkles, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { ProductSpecificationDetail, ProductSpecificationField, ProductSpecificationSummary, api } from "@/lib/api"
+import { ProductSchemaReleaseAssessment, ProductSpecificationDetail, ProductSpecificationField, ProductSpecificationSummary, api } from "@/lib/api"
 
 const quantityField = (): ProductSpecificationField => ({ key: "quantity", label: "Quantity", question: "How many pieces do you need?", requirement_level: "required", display_order: 0, input_type: "number", unit_type: "pieces", options: [], aliases: {}, validation: { min: 1, max: 10000000 }, condition: {}, allow_custom: true, allow_unknown: false, asked_from: "buyer", is_active: true })
 const blankField = (order: number): ProductSpecificationField => ({ key: "", label: "", question: "", requirement_level: "required", display_order: order, input_type: "text", unit_type: null, options: [], aliases: {}, validation: {}, condition: {}, allow_custom: true, allow_unknown: false, asked_from: "buyer", is_active: true })
@@ -35,6 +36,11 @@ export default function ProductSpecificationsPage() {
   const [preview, setPreview] = useState<Preview | null>(null)
   const [previewAnswers, setPreviewAnswers] = useState<Record<string, unknown>>({})
   const [previewValue, setPreviewValue] = useState("")
+  const [environment, setEnvironment] = useState<"staging" | "production" | null>(null)
+  const [releaseOpen, setReleaseOpen] = useState(false)
+  const [releaseLoading, setReleaseLoading] = useState(false)
+  const [releasePreview, setReleasePreview] = useState<ProductSchemaReleaseAssessment | null>(null)
+  const [releaseTestConfirmed, setReleaseTestConfirmed] = useState(false)
 
   const openDetail = async (id: string) => {
     const data = await api.getProductSpecification(id)
@@ -61,6 +67,12 @@ export default function ProductSpecificationsPage() {
     finally { setLoading(false) }
   }
   useEffect(() => { load() }, [])
+  useEffect(() => {
+    fetch("/api/admin-environment", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((data) => setEnvironment(data.environment === "staging" ? "staging" : "production"))
+      .catch(() => setEnvironment(null))
+  }, [])
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase()
@@ -146,6 +158,25 @@ export default function ProductSpecificationsPage() {
 
   const seedCatalog = async () => { setSaving(true); try { const result = await api.seedFastenerSpecificationDrafts(); toast.success(`${result.count} curated fastener drafts are ready for review`); await load() } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create fastener drafts") } finally { setSaving(false) } }
 
+  const openProductionRelease = async () => {
+    if (!selectedId || !detail?.published_version) return toast.error("Publish this schema in staging first")
+    setReleaseOpen(true); setReleaseLoading(true); setReleasePreview(null); setReleaseTestConfirmed(false)
+    try { setReleasePreview(await api.previewProductSchemaProductionRelease(selectedId)) }
+    catch (error) { toast.error(error instanceof Error ? error.message : "Could not compare production schema"); setReleaseOpen(false) }
+    finally { setReleaseLoading(false) }
+  }
+
+  const pushToProduction = async () => {
+    if (!selectedId || !releasePreview?.ready || !releaseTestConfirmed) return
+    setReleaseLoading(true)
+    try {
+      const result = await api.pushProductSchemaToProduction(selectedId)
+      toast.success(result.status === "already_released" ? "Production already has this exact schema" : `Schema released as production v${result.production_version}`)
+      setReleasePreview(result.assessment); setReleaseOpen(false)
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not push schema to production") }
+    finally { setReleaseLoading(false) }
+  }
+
   return <PageTransition>
     <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div><div className="mb-2 flex gap-2"><Badge variant="orange">Fasteners only</Badge><Badge variant="zinc">Version controlled</Badge>{detail ? <Badge variant={detail.status === "archived" ? "destructive" : "zinc"}>{detail.status}</Badge> : null}</div><h1 className="text-2xl font-black uppercase tracking-wider text-foreground">Product Specifications</h1><p className="mt-1.5 max-w-2xl text-xs text-muted-foreground">Control every question Yaar collects before routing. Draft changes never alter active inquiries.</p>{detail ? <p className="mt-2 text-[10px] font-bold text-muted-foreground">Used by {detail.supplier_offering_count} supplier offerings and {detail.inquiry_reference_count} inquiries.</p> : null}</div>
@@ -156,7 +187,7 @@ export default function ProductSpecificationsPage() {
       <aside className="border-b border-border xl:border-r 2xl:border-b-0"><div className="border-b border-border p-3"><div className="relative"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" className="pl-9" /></div></div><div className="max-h-[620px] overflow-y-auto p-2">{loading ? <div className="flex h-40 items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : loadError ? <div className="p-4 text-center"><p className="text-xs font-bold text-red-400">Could not load specifications</p><p className="mt-2 break-words text-[10px] leading-4 text-muted-foreground">{loadError}</p><Button className="mt-4" size="sm" variant="outline" onClick={() => load(selectedId || undefined)}><RefreshCw />Retry</Button></div> : filtered.length === 0 ? <p className="p-6 text-center text-xs text-muted-foreground">No specifications yet.</p> : filtered.map((spec) => <button key={spec.id} onClick={() => openDetail(spec.id)} className={`mb-1 w-full rounded-md border px-3 py-3 text-left ${selectedId === spec.id ? "border-primary/40 bg-primary/10" : "border-transparent hover:border-border hover:bg-zinc-900/50"}`}><div className="flex items-center justify-between gap-2"><span className="text-xs font-black text-foreground">{spec.product_name}</span><Badge variant={spec.status === "archived" ? "destructive" : spec.draft_version ? "orange" : "zinc"}>{spec.status === "archived" ? "Archived" : spec.draft_version ? "Draft" : `v${spec.published_version}`}</Badge></div><p className="mt-1 text-[10px] text-muted-foreground">{spec.product_key} · {spec.required_field_count} required</p></button>)}</div></aside>
 
       <main className="min-w-0 border-b border-border xl:border-r 2xl:border-b-0">
-        <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-end"><div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2"><FieldLabel text="Product name"><Input value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="Hex bolts" disabled={detail?.status === "archived"} /></FieldLabel><FieldLabel text="Product key"><Input value={productKey} onChange={(event) => setProductKey(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} disabled={!!selectedId} placeholder="bolts" /></FieldLabel><div className="sm:col-span-2"><FieldLabel text="Aliases"><Input value={aliases.join(", ")} onChange={(event) => setAliases(splitValues(event.target.value))} placeholder="bolt, hex bolt, machine bolt" disabled={detail?.status === "archived"} /></FieldLabel></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={saveDraft} disabled={saving || detail?.status === "archived"}>{saving ? <Loader2 className="animate-spin" /> : <Save />}Save draft</Button><Button onClick={publish} disabled={saving || !detail?.draft_version || detail?.status === "archived"}><Send />Publish</Button>{detail?.status === "archived" ? <><Button variant="outline" onClick={restoreProduct} disabled={saving}><RotateCcw />Restore</Button><Button variant="destructive" onClick={deleteProduct} disabled={saving || !detail.can_delete} title={detail.can_delete ? "Permanently delete" : "Referenced products stay archived"}><Trash2 />Delete</Button></> : detail ? <Button variant="outline" onClick={archiveProduct} disabled={saving}><Archive />Archive</Button> : null}</div></div>
+        <div className="flex flex-col gap-3 border-b border-border p-4 xl:flex-row xl:items-end"><div className="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-2"><FieldLabel text="Product name"><Input value={productName} onChange={(event) => setProductName(event.target.value)} placeholder="Hex bolts" disabled={detail?.status === "archived"} /></FieldLabel><FieldLabel text="Product key"><Input value={productKey} onChange={(event) => setProductKey(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} disabled={!!selectedId} placeholder="bolts" /></FieldLabel><div className="sm:col-span-2"><FieldLabel text="Aliases"><Input value={aliases.join(", ")} onChange={(event) => setAliases(splitValues(event.target.value))} placeholder="bolt, hex bolt, machine bolt" disabled={detail?.status === "archived"} /></FieldLabel></div></div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={saveDraft} disabled={saving || detail?.status === "archived"}>{saving ? <Loader2 className="animate-spin" /> : <Save />}Save draft</Button><Button onClick={publish} disabled={saving || !detail?.draft_version || detail?.status === "archived"}><Send />Publish to staging</Button>{environment === "staging" && detail?.published_version ? <Button variant="outline" onClick={openProductionRelease} disabled={saving || detail.status === "archived"}><Rocket />Push to production</Button> : null}{detail?.status === "archived" ? <><Button variant="outline" onClick={restoreProduct} disabled={saving}><RotateCcw />Restore</Button><Button variant="destructive" onClick={deleteProduct} disabled={saving || !detail.can_delete} title={detail.can_delete ? "Permanently delete" : "Referenced products stay archived"}><Trash2 />Delete</Button></> : detail ? <Button variant="outline" onClick={archiveProduct} disabled={saving}><Archive />Archive</Button> : null}</div></div>
         <div className="border-b border-border px-4 py-3"><FieldLabel text="Change note"><Input value={sourceSummary} onChange={(event) => setSourceSummary(event.target.value)} placeholder="Why this version is changing" /></FieldLabel></div>
         <div className="p-4">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -236,7 +267,49 @@ export default function ProductSpecificationsPage() {
         {detail?.resources.length ? <div className="mt-6 border-t border-border pt-5"><h2 className="mb-3 text-xs font-black uppercase text-foreground">References</h2><div className="space-y-2">{detail.resources.map((resource) => <div key={resource.id} className="rounded-md border border-border px-3 py-2"><p className="truncate text-[10px] font-bold text-foreground">{resource.file_name}</p><p className="mt-1 text-[9px] uppercase text-muted-foreground">{resource.parse_status}</p></div>)}</div></div> : null}
       </aside>
     </div>
+    <Dialog open={releaseOpen} onOpenChange={(open) => { if (!releaseLoading) setReleaseOpen(open) }}>
+      <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Push tested schema to production</DialogTitle>
+          <DialogDescription>Production receives this exact published staging schema. Supplier products can move only after the checksums match.</DialogDescription>
+        </DialogHeader>
+        {releaseLoading && !releasePreview ? <div className="flex min-h-48 items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : releasePreview ? <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4">
+            <ReleaseMetric label="Staging" value={`v${releasePreview.source_version}`} tone="info" />
+            <ReleaseMetric label="Production" value={releasePreview.production_version ? `v${releasePreview.production_version}` : "Not released"} />
+            <ReleaseMetric label="Status" value={releasePreview.state === "current" ? "Exact match" : releasePreview.state} tone={releasePreview.state === "current" ? "success" : "warning"} />
+            <ReleaseMetric label="Supplier review" value={String(releasePreview.supplier_impact.offerings_needing_review)} tone={releasePreview.supplier_impact.offerings_needing_review ? "warning" : "success"} />
+          </div>
+          <div>
+            <h3 className="text-xs font-black uppercase text-foreground">Production difference</h3>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <ReleaseChange label="Added" values={releasePreview.changes.added_fields} tone="success" />
+              <ReleaseChange label="Changed" values={releasePreview.changes.changed_fields} tone="warning" />
+              <ReleaseChange label="Retired" values={releasePreview.changes.removed_fields} tone="danger" />
+            </div>
+          </div>
+          {releasePreview.blockers.length ? <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3"><div className="flex items-center gap-2 text-xs font-black text-red-300"><TriangleAlert size={15} />Release blocked</div>{releasePreview.blockers.map((item) => <p key={item.key} className="mt-2 text-xs leading-5 text-red-200">{item.message}</p>)}</div> : null}
+          {releasePreview.warnings.length ? <div className="rounded-md border border-amber-500/30 bg-amber-500/10 p-3"><p className="text-xs font-black text-amber-300">Review before release</p>{releasePreview.warnings.map((item) => <p key={item.key} className="mt-2 text-xs leading-5 text-amber-100">{item.message}</p>)}</div> : null}
+          <label className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${releaseTestConfirmed ? "border-emerald-500/40 bg-emerald-500/10" : "border-border"}`}><input type="checkbox" className="mt-0.5" checked={releaseTestConfirmed} onChange={(event) => setReleaseTestConfirmed(event.target.checked)} /><span><span className="block text-xs font-black text-foreground">Mobile and WhatsApp flow tests passed</span><span className="mt-1 block text-[10px] leading-4 text-muted-foreground">I tested the complete required-question sequence using this published staging version.</span></span></label>
+          <p className="break-all font-mono text-[9px] text-muted-foreground">Release identity: {releasePreview.source_schema_sha256}</p>
+        </div> : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setReleaseOpen(false)} disabled={releaseLoading}>Cancel</Button>
+          <Button onClick={pushToProduction} disabled={releaseLoading || !releasePreview?.ready || !releaseTestConfirmed}>{releaseLoading ? <Loader2 className="animate-spin" /> : <Rocket />}Push exact schema</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   </PageTransition>
+}
+
+function ReleaseMetric({ label, value, tone = "default" }: { label: string; value: string; tone?: "default" | "info" | "success" | "warning" }) {
+  const color = tone === "success" ? "text-emerald-400" : tone === "warning" ? "text-amber-300" : tone === "info" ? "text-sky-400" : "text-foreground"
+  return <div className="bg-card p-3"><p className="text-[9px] font-black uppercase text-muted-foreground">{label}</p><p className={`mt-1 text-sm font-black capitalize ${color}`}>{value}</p></div>
+}
+
+function ReleaseChange({ label, values, tone }: { label: string; values: string[]; tone: "success" | "warning" | "danger" }) {
+  const color = tone === "success" ? "border-emerald-500/20 bg-emerald-500/5 text-emerald-300" : tone === "warning" ? "border-amber-500/20 bg-amber-500/5 text-amber-300" : "border-red-500/20 bg-red-500/5 text-red-300"
+  return <div className={`min-h-24 rounded-md border p-3 ${color}`}><p className="text-[9px] font-black uppercase">{label} · {values.length}</p><p className="mt-2 text-[10px] leading-4">{values.length ? values.join(", ") : "None"}</p></div>
 }
 
 function FieldLabel({ text, children }: { text: string; children: React.ReactNode }) { return <label className="block text-[10px] font-black uppercase text-muted-foreground">{text}<div className="mt-2 normal-case">{children}</div></label> }
