@@ -171,9 +171,21 @@ export default function ProductSpecificationsPage() {
     setReleaseLoading(true)
     try {
       const result = await api.pushProductSchemaToProduction(selectedId)
-      toast.success(result.status === "already_released" ? "Production already has this exact schema" : `Schema released as production v${result.production_version}`)
-      setReleasePreview(result.assessment); setReleaseOpen(false)
-    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not push schema to production") }
+      toast.success(result.status === "already_activated" ? "Production live already has this schema" : "Production candidate created")
+      setReleasePreview(result.assessment)
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not create production candidate") }
+    finally { setReleaseLoading(false) }
+  }
+
+  const activateProductionSchema = async () => {
+    if (!selectedId || !releasePreview?.ready || !releaseTestConfirmed) return
+    setReleaseLoading(true)
+    try {
+      const result = await api.activateProductSchemaInProduction(selectedId)
+      toast.success(`Live production schema activated as v${result.production_version}`)
+      setReleasePreview(result.assessment)
+      setReleaseOpen(false)
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Could not activate production schema") }
     finally { setReleaseLoading(false) }
   }
 
@@ -270,15 +282,15 @@ export default function ProductSpecificationsPage() {
     <Dialog open={releaseOpen} onOpenChange={(open) => { if (!releaseLoading) setReleaseOpen(open) }}>
       <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Push tested schema to production</DialogTitle>
-          <DialogDescription>Production receives this exact published staging schema. Supplier products can move only after the checksums match.</DialogDescription>
+          <DialogTitle>Release tested schema to production</DialogTitle>
+          <DialogDescription>Create a production candidate first, then activate it as the live schema after reviewing supplier impact.</DialogDescription>
         </DialogHeader>
         {releaseLoading && !releasePreview ? <div className="flex min-h-48 items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : releasePreview ? <div className="space-y-5">
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-border bg-border sm:grid-cols-4">
             <ReleaseMetric label="Staging" value={`v${releasePreview.source_version}`} tone="info" />
             <ReleaseMetric label="Production" value={releasePreview.production_version ? `v${releasePreview.production_version}` : "Not released"} />
             <ReleaseMetric label="Status" value={releasePreview.state === "current" ? "Exact match" : releasePreview.state} tone={releasePreview.state === "current" ? "success" : "warning"} />
-            <ReleaseMetric label="Supplier review" value={String(releasePreview.supplier_impact.offerings_needing_review)} tone={releasePreview.supplier_impact.offerings_needing_review ? "warning" : "success"} />
+            <ReleaseMetric label="Candidate" value={releasePreview.candidate_status || "Not created"} tone={releasePreview.candidate_status === "activated" ? "success" : releasePreview.candidate_status === "candidate" ? "warning" : "default"} />
           </div>
           <div>
             <h3 className="text-xs font-black uppercase text-foreground">Production difference</h3>
@@ -295,7 +307,8 @@ export default function ProductSpecificationsPage() {
         </div> : null}
         <DialogFooter>
           <Button variant="outline" onClick={() => setReleaseOpen(false)} disabled={releaseLoading}>Cancel</Button>
-          <Button onClick={pushToProduction} disabled={releaseLoading || !releasePreview?.ready || !releaseTestConfirmed}>{releaseLoading ? <Loader2 className="animate-spin" /> : <Rocket />}Push exact schema</Button>
+          <Button variant="outline" onClick={pushToProduction} disabled={releaseLoading || !releasePreview?.ready || !releaseTestConfirmed || releasePreview?.candidate_status === "candidate" || releasePreview?.candidate_status === "activated"}>{releaseLoading ? <Loader2 className="animate-spin" /> : <Rocket />}Create candidate</Button>
+          <Button onClick={activateProductionSchema} disabled={releaseLoading || !releasePreview?.ready || !releaseTestConfirmed || releasePreview?.state === "current"}>{releaseLoading ? <Loader2 className="animate-spin" /> : <Rocket />}Activate live schema</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

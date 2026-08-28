@@ -267,6 +267,8 @@ export interface ProductSpecificationDetail extends Omit<ProductSpecificationSum
 export interface ProductSchemaReleaseAssessment {
   ready: boolean
   state: "current" | "missing" | "changed"
+  candidate_status: "candidate" | "activated" | null
+  candidate_id: string | null
   product_key: string
   product_name: string
   source_version: number
@@ -345,6 +347,22 @@ export interface SupplierPromotionPreview {
       ready: boolean
     }>
   }
+}
+
+export interface SupplierReleaseSchemaPushResult {
+  status: string
+  release_count: number
+  releases: Array<{
+    release_id: string
+    product_key: string
+    product_name: string
+    source_version: number
+    production_version: number | null
+    source_schema_sha256: string
+    status: "candidate" | "activated" | "already_activated" | "already_current"
+  }>
+  remaining_conflicts: Array<{ key: string; message: string }>
+  promotion: SupplierPromotionPreview | null
 }
 
 export interface SupplierDetail {
@@ -862,7 +880,22 @@ export const api = {
   },
 
   async pushProductSchemaToProduction(id: string): Promise<{
-    status: "released" | "already_released"
+    status: "candidate" | "already_activated"
+    release_id: string
+    product_key: string
+    source_version: number
+    source_schema_sha256: string
+    production_version: number | null
+    assessment: ProductSchemaReleaseAssessment
+  }> {
+    return apiRequest(`/admin/api/product-specifications/${id}/production/push`, {
+      method: "POST",
+      body: JSON.stringify({ confirm_tested: true }),
+    })
+  },
+
+  async activateProductSchemaInProduction(id: string): Promise<{
+    status: "activated"
     release_id: string
     product_key: string
     source_version: number
@@ -870,7 +903,7 @@ export const api = {
     production_version: number
     assessment: ProductSchemaReleaseAssessment
   }> {
-    return apiRequest(`/admin/api/product-specifications/${id}/production/push`, {
+    return apiRequest(`/admin/api/product-specifications/${id}/production/activate`, {
       method: "POST",
       body: JSON.stringify({ confirm_tested: true }),
     })
@@ -1047,6 +1080,26 @@ export const api = {
   async previewWhatsAppSupplierPromotion(id: string): Promise<SupplierPromotionPreview> {
     return apiRequest<SupplierPromotionPreview>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/preview`, {
       method: "POST",
+    })
+  },
+
+  async pushWhatsAppSupplierReleaseSchemas(id: string, payload: {
+    confirm_tested: boolean
+    notes?: string
+  }): Promise<SupplierReleaseSchemaPushResult> {
+    return apiRequest<SupplierReleaseSchemaPushResult>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/schemas`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async activateWhatsAppSupplierReleaseSchemas(id: string, payload: {
+    confirm_tested: boolean
+    notes?: string
+  }): Promise<SupplierReleaseSchemaPushResult> {
+    return apiRequest<SupplierReleaseSchemaPushResult>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/schemas/activate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     })
   },
 

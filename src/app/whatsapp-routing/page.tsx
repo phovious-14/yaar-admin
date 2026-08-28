@@ -51,6 +51,7 @@ export default function WhatsAppRoutingPage() {
   const [releaseConfirmed, setReleaseConfirmed] = useState(false)
   const [releasePreview, setReleasePreview] = useState<SupplierPromotionPreview | null>(null)
   const [previewingRelease, setPreviewingRelease] = useState(false)
+  const [schemaSyncing, setSchemaSyncing] = useState(false)
   const [checkCountryCode, setCheckCountryCode] = useState("91")
   const [checkNumber, setCheckNumber] = useState("")
   const [checkResult, setCheckResult] = useState<{ phone_e164: string; target_environment: "staging" | "quarantined" | "production" } | null>(null)
@@ -152,12 +153,57 @@ export default function WhatsAppRoutingPage() {
     setReleasePreview(null)
     setReleaseConfirmed(false)
     setPreviewingRelease(true)
+    setSchemaSyncing(false)
     try {
       setReleasePreview(await api.previewWhatsAppSupplierPromotion(rule.id))
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not inspect the staging supplier")
     } finally {
       setPreviewingRelease(false)
+    }
+  }
+
+  const pushRequiredSchemas = async () => {
+    if (!releaseRule) return
+    setSchemaSyncing(true)
+    setReleaseConfirmed(false)
+    try {
+      const result = await api.pushWhatsAppSupplierReleaseSchemas(releaseRule.id, {
+        confirm_tested: true,
+        notes: releaseNotes.trim() || undefined,
+      })
+      toast.success(result.release_count === 1 ? "Production candidate created" : `${result.release_count} production candidates created`)
+      if (result.promotion) {
+        setReleasePreview(result.promotion)
+      } else {
+        setReleasePreview(await api.previewWhatsAppSupplierPromotion(releaseRule.id))
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not sync product schemas")
+    } finally {
+      setSchemaSyncing(false)
+    }
+  }
+
+  const activateRequiredSchemas = async () => {
+    if (!releaseRule) return
+    setSchemaSyncing(true)
+    setReleaseConfirmed(false)
+    try {
+      const result = await api.activateWhatsAppSupplierReleaseSchemas(releaseRule.id, {
+        confirm_tested: true,
+        notes: releaseNotes.trim() || undefined,
+      })
+      toast.success(result.release_count === 1 ? "Production schema activated" : `${result.release_count} production schemas activated`)
+      if (result.promotion) {
+        setReleasePreview(result.promotion)
+      } else {
+        setReleasePreview(await api.previewWhatsAppSupplierPromotion(releaseRule.id))
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not activate product schemas")
+    } finally {
+      setSchemaSyncing(false)
     }
   }
 
@@ -259,7 +305,7 @@ export default function WhatsAppRoutingPage() {
         <DialogContent><DialogHeader><DialogTitle>Quarantine test number?</DialogTitle><DialogDescription>{removeRule ? `${formatPhone(removeRule)} will stop reaching staging and will not enter production workflows.` : ""}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setRemoveRule(null)} disabled={saving}>Cancel</Button><Button variant="destructive" onClick={confirmRemove} disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Trash2 />}Quarantine</Button></DialogFooter></DialogContent>
       </Dialog>
 
-      <Dialog open={!!releaseRule} onOpenChange={(open) => { if (!open) { setReleaseRule(null); setReleasePreview(null); setReleaseNotes(""); setReleaseConfirmed(false) } }}>
+      <Dialog open={!!releaseRule} onOpenChange={(open) => { if (!open) { setReleaseRule(null); setReleasePreview(null); setReleaseNotes(""); setReleaseConfirmed(false); setSchemaSyncing(false) } }}>
         <DialogContent className="max-w-2xl max-h-[88vh] overflow-y-auto">
           <DialogHeader><DialogTitle>Move supplier to production</DialogTitle><DialogDescription>Review the staging profile that will become the production supplier. Routing changes immediately after confirmation.</DialogDescription></DialogHeader>
           {previewingRelease ? <div className="min-h-48 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground"><Loader2 className="animate-spin text-primary" /><span>Checking staging profile and active work</span></div> : releasePreview ? <>
@@ -269,11 +315,11 @@ export default function WhatsAppRoutingPage() {
             </div>
             <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Supplier product releases</p><div className="divide-y divide-border rounded-md border border-border">{releasePreview.profile.product_releases.map((product) => <div key={product.catalog_product_id} className="flex items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="truncate text-xs font-bold text-foreground">{product.product_name}</p><p className="mt-1 font-mono text-[9px] text-muted-foreground">Staging v{product.schema_version} · {product.schema_release_sha256?.slice(0, 12) || "not saved"}</p></div><Badge variant={product.ready ? "success" : "destructive"}>{product.ready ? "Schema ready" : "Blocked"}</Badge></div>)}</div></div>
             <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Release checks</p><div className="divide-y divide-border rounded-md border border-border">{releasePreview.checks.map((check) => <div key={check.key} className="flex items-start gap-3 p-3">{check.ok ? <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-400" size={16} /> : <XCircle className="mt-0.5 shrink-0 text-red-400" size={16} />}<div><p className="text-xs font-bold text-foreground">{check.label}</p>{!check.ok ? <p className="mt-1 text-[11px] text-red-300">{check.detail}</p> : null}</div></div>)}</div></div>
-            {releasePreview.conflicts.length ? <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3"><div className="flex items-center gap-2 text-red-300"><AlertTriangle size={16} /><p className="text-xs font-black">Production conflicts</p></div>{releasePreview.conflicts.map((conflict) => <p key={conflict.key} className="mt-2 text-xs text-red-200">{conflict.message}</p>)}</div> : null}
+            {releasePreview.conflicts.length ? <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-red-300"><AlertTriangle size={16} /><p className="text-xs font-black">Production conflicts</p></div><div className="flex shrink-0 gap-2">{releasePreview.conflicts.some((conflict) => conflict.key.startsWith("production_schema:") || conflict.key.startsWith("schema_drift:")) ? <Button size="sm" variant="outline" onClick={pushRequiredSchemas} disabled={schemaSyncing || saving}>{schemaSyncing ? <Loader2 className="animate-spin" /> : <PackageCheck />}Create candidates</Button> : null}{releasePreview.conflicts.some((conflict) => conflict.key.startsWith("production_candidate_activation:")) ? <Button size="sm" variant="outline" onClick={activateRequiredSchemas} disabled={schemaSyncing || saving}>{schemaSyncing ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Activate candidates</Button> : null}</div></div>{releasePreview.conflicts.map((conflict) => <p key={conflict.key} className="mt-2 text-xs text-red-200">{conflict.message}</p>)}</div> : null}
             <Input value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} placeholder="Internal release note (optional)" />
             <label className={`flex items-start gap-3 rounded-md border p-3 text-xs ${releasePreview.ready ? "border-emerald-500/30 bg-emerald-500/5 text-foreground" : "border-border text-muted-foreground opacity-60"}`}><input type="checkbox" checked={releaseConfirmed} disabled={!releasePreview.ready} onChange={(event) => setReleaseConfirmed(event.target.checked)} className="mt-0.5" /><span>I reviewed this supplier profile and approve copying it to production. WhatsApp and mobile leads will switch immediately.</span></label>
           </> : <div className="rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">The staging supplier profile could not be loaded. Close this dialog and try again.</div>}
-          <DialogFooter><Button variant="outline" onClick={() => setReleaseRule(null)} disabled={saving}>Cancel</Button><Button onClick={confirmRelease} disabled={saving || previewingRelease || !releasePreview?.ready || !releaseConfirmed}>{saving ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Move to production</Button></DialogFooter>
+          <DialogFooter><Button variant="outline" onClick={() => setReleaseRule(null)} disabled={saving || schemaSyncing}>Cancel</Button><Button onClick={confirmRelease} disabled={saving || schemaSyncing || previewingRelease || !releasePreview?.ready || !releaseConfirmed}>{saving ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Move to production</Button></DialogFooter>
         </DialogContent>
       </Dialog>
     </PageTransition>
