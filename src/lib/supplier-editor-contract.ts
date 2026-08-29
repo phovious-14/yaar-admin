@@ -69,19 +69,16 @@ function cleanCapabilities(raw: Record<string, unknown> | undefined): Record<str
 }
 
 export function hydrateSupplierProducts(options: ProductOptions, detail: SupplierProductDetail) {
-  const available = new Set(options.product_groups.flatMap((group) => group.products.map((product) => product.id)))
+  const available = new Set(
+    options.product_groups.flatMap((group) => group.products.filter((product) => product.schema_ready).map((product) => product.id)),
+  )
   const storedIds = detail.offerings.length
     ? detail.offerings.filter((offering) => offering.is_active).map((offering) => offering.catalog_product_id)
     : detail.supplier.product_ids || []
-  const selectedProductIds = Array.from(new Set(storedIds))
-  const unavailable = selectedProductIds.filter((productId) => !available.has(productId))
-  if (unavailable.length) {
-    throw new SupplierEditorCompatibilityError(
-      `This supplier contains catalog product '${unavailable[0]}' that is unavailable in the selected backend. No changes were saved.`,
-    )
-  }
+  const selectedProductIds = Array.from(new Set(storedIds)).filter((productId) => available.has(productId))
   return {
     selectedProductIds,
+    unavailableProductIds: Array.from(new Set(storedIds)).filter((productId) => !available.has(productId)),
     productCapabilities: Object.fromEntries(
       detail.offerings
         .filter((offering) => selectedProductIds.includes(offering.catalog_product_id))

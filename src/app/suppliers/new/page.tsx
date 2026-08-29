@@ -149,6 +149,9 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
         setSelectedProductIds(productState.selectedProductIds)
         setCapabilityProductId(productState.selectedProductIds[0] || "")
         setProductCapabilities(productState.productCapabilities)
+        if (productState.unavailableProductIds.length) {
+          toast.warning("Archived or unpublished products were removed from this supplier draft.")
+        }
         setDeliveryAvailable(supplier.delivery_available)
         setCitiesServed(supplier.cities_served || [])
         setNotes(supplier.notes || "")
@@ -166,7 +169,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
   }, [editId])
 
   const allProducts = useMemo(
-    () => options?.product_groups.flatMap((group) => group.products) ?? [],
+    () => options?.product_groups.flatMap((group) => group.products.filter((product) => product.schema_ready)) ?? [],
     [options],
   )
 
@@ -202,8 +205,14 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
 
   const visibleGroups = useMemo(() => {
     const query = productSearch.trim().toLowerCase()
-    if (!query) return options?.product_groups ?? []
-    return (options?.product_groups ?? [])
+    const groups = (options?.product_groups ?? [])
+      .map((group) => ({
+        ...group,
+        products: group.products.filter((product) => product.schema_ready),
+      }))
+      .filter((group) => group.products.length > 0)
+    if (!query) return groups
+    return groups
       .map((group) => ({
         ...group,
         products: group.products.filter((product) =>
