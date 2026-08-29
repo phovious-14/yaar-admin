@@ -55,14 +55,14 @@ test("supplier product state round-trips without environment-specific specificat
   })
 })
 
-test("blocks a save when the selected environment lacks a stored catalog product", () => {
-  assert.throws(
-    () => hydrateSupplierProducts(options, {
-      supplier: { product_ids: ["removed-product"] },
-      offerings: [],
-    }),
-    /No changes were saved/,
-  )
+test("drops unavailable products from a resumed supplier draft", () => {
+  const hydrated = hydrateSupplierProducts(options, {
+    supplier: { product_ids: ["removed-product"] },
+    offerings: [],
+  })
+
+  assert.deepEqual(hydrated.selectedProductIds, [])
+  assert.deepEqual(hydrated.unavailableProductIds, ["removed-product"])
 })
 
 test("inactive per-supplier offerings stay unselected during draft resume", () => {

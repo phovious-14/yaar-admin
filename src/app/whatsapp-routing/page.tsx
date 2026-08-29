@@ -31,6 +31,23 @@ function formatDate(value: string | null) {
   return new Date(value).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
 }
 
+function identityLabel(rule: WhatsAppRoutingRule) {
+  const identity = rule.staging_identity
+  if (identity.type === "supplier") return identity.supplier_shop_name || "Supplier"
+  if (identity.type === "buyer") return "Buyer"
+  if (identity.type === "both") return identity.supplier_shop_name || "Buyer + supplier"
+  if (identity.type === "registered") return "Registered user"
+  if (identity.type === "unavailable") return "Lookup unavailable"
+  return "Tester only"
+}
+
+function productReleaseLabel(state: SupplierPromotionPreview["profile"]["product_releases"][number]["state"]) {
+  if (state === "ready") return "Ready"
+  if (state === "needs_candidate") return "Create candidate"
+  if (state === "needs_activation") return "Activate candidate"
+  return "Fix staging data"
+}
+
 export default function WhatsAppRoutingPage() {
   const [settings, setSettings] = useState<WhatsAppRoutingSettings | null>(null)
   const [loading, setLoading] = useState(true)
@@ -74,7 +91,14 @@ export default function WhatsAppRoutingPage() {
   const filteredRules = useMemo(() => {
     const normalized = query.trim().toLowerCase()
     if (!normalized) return settings?.items || []
-    return (settings?.items || []).filter((rule) => [rule.phone_e164, rule.label, rule.notes].filter(Boolean).some((value) => String(value).toLowerCase().includes(normalized)))
+    return (settings?.items || []).filter((rule) => [
+      rule.phone_e164,
+      rule.label,
+      rule.notes,
+      rule.staging_identity.display_name,
+      rule.staging_identity.supplier_shop_name,
+      rule.staging_identity.type,
+    ].filter(Boolean).some((value) => String(value).toLowerCase().includes(normalized)))
   }, [query, settings])
 
   const resetAddForm = () => {
@@ -149,6 +173,10 @@ export default function WhatsAppRoutingPage() {
   }
 
   const openRelease = async (rule: WhatsAppRoutingRule) => {
+    if (!rule.staging_identity.can_preview_supplier_release) {
+      toast.error(rule.staging_identity.supplier_release_block_reason || "This test number is not a staging supplier")
+      return
+    }
     setReleaseRule(rule)
     setReleasePreview(null)
     setReleaseConfirmed(false)
@@ -284,8 +312,20 @@ export default function WhatsAppRoutingPage() {
 
       <Card className="overflow-hidden">
         <div className="p-5 border-b border-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"><div><h2 className="text-sm font-black text-foreground uppercase tracking-wider">Routing registry</h2><p className="text-[10px] text-muted-foreground mt-1">Every edit is audited. Removed records can be safely re-added later.</p></div><div className="relative sm:w-72"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search number or tester" className="pl-9" /></div></div>
+        {settings && !settings.identity_directory_available ? <div className="border-b border-amber-500/20 bg-amber-500/10 px-5 py-3 text-xs text-amber-200">Staging identity lookup is unavailable. Supplier release actions are paused; WhatsApp test routing is unchanged.</div> : null}
         {loading ? <div className="h-56 flex items-center justify-center"><Loader2 className="animate-spin text-primary" /></div> : filteredRules.length === 0 ? <div className="h-56 flex flex-col items-center justify-center text-center px-6"><CircleOff size={28} className="text-muted-foreground mb-3" /><p className="font-black text-foreground">No routing numbers found</p><p className="text-xs text-muted-foreground mt-1">Add a tester to send their WhatsApp traffic to staging.</p></div> : (
-          <Table><TableHeader><TableRow><TableHead>Tester</TableHead><TableHead>Status</TableHead><TableHead>Expiry</TableHead><TableHead>Destination</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader><TableBody>{filteredRules.map((rule) => <TableRow key={rule.id}><TableCell><p className="font-black text-foreground text-sm">{formatPhone(rule)}</p><p className="text-[10px] text-muted-foreground mt-1">{rule.label || "Unlabelled tester"}</p></TableCell><TableCell><Badge variant={rule.routing_state === "staging" ? "default" : rule.routing_state === "quarantined" ? "destructive" : "zinc"}>{rule.routing_state}</Badge></TableCell><TableCell className="text-[11px] text-muted-foreground">{formatDate(rule.expires_at)}</TableCell><TableCell><Badge variant={rule.routing_state === "production" ? "default" : "orange"}>{rule.routing_state === "production" ? "Production" : rule.routing_state === "quarantined" ? "Hold" : "Staging"}</Badge></TableCell><TableCell><div className="flex justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button><Button size="sm" variant="outline" onClick={() => openRelease(rule)}><LockKeyhole />Release</Button><Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : rule.staging_cleanup_pending ? <Button size="sm" variant="outline" onClick={() => retryStagingCleanup(rule)} disabled={saving}><RefreshCw />Retry staging cleanup</Button> : <span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>}</div></TableCell></TableRow>)}</TableBody></Table>
+          <Table>
+            <TableHeader><TableRow><TableHead>Tester</TableHead><TableHead>Staging identity</TableHead><TableHead>Status</TableHead><TableHead>Expiry</TableHead><TableHead className="text-right">Actions</TableHead></TableRow></TableHeader>
+            <TableBody>{filteredRules.map((rule) => (
+              <TableRow key={rule.id}>
+                <TableCell><p className="font-black text-foreground text-sm">{formatPhone(rule)}</p><p className="text-[10px] text-muted-foreground mt-1">{rule.label || "Unlabelled tester"}</p></TableCell>
+                <TableCell><Badge variant={rule.staging_identity.type === "supplier" || rule.staging_identity.type === "both" ? "success" : rule.staging_identity.type === "buyer" ? "info" : "zinc"}>{identityLabel(rule)}</Badge><p className="mt-1 text-[9px] capitalize text-muted-foreground">{rule.staging_identity.type}</p></TableCell>
+                <TableCell><Badge variant={rule.routing_state === "staging" ? "default" : rule.routing_state === "quarantined" ? "destructive" : "zinc"}>{rule.routing_state}</Badge></TableCell>
+                <TableCell className="text-[11px] text-muted-foreground">{formatDate(rule.expires_at)}</TableCell>
+                <TableCell><div className="flex flex-wrap justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button>{rule.staging_identity.can_preview_supplier_release ? <Button size="sm" variant="outline" onClick={() => openRelease(rule)}><LockKeyhole />Release supplier</Button> : <span className="inline-flex h-8 items-center px-2 text-[10px] text-muted-foreground" title={rule.staging_identity.supplier_release_block_reason || undefined}>No supplier release</span>}<Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : rule.staging_cleanup_pending ? <Button size="sm" variant="outline" onClick={() => retryStagingCleanup(rule)} disabled={saving}><RefreshCw />Retry staging cleanup</Button> : <span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>}</div></TableCell>
+              </TableRow>
+            ))}</TableBody>
+          </Table>
         )}
       </Card>
 
@@ -313,9 +353,13 @@ export default function WhatsAppRoutingPage() {
               <div className="rounded-md border border-border bg-cyan-500/5 p-4"><div className="flex items-center gap-2 text-cyan-300"><PackageCheck size={16} /><p className="text-[10px] font-black uppercase tracking-wider">Profile transfer</p></div><p className="mt-3 text-base font-black text-foreground">{releasePreview.profile.shop_name || "Unnamed supplier"}</p><p className="mt-1 text-xs text-muted-foreground">+{releasePreview.profile.phone_e164}</p><p className="mt-3 text-xs text-foreground">{releasePreview.profile.product_count} products · {releasePreview.profile.capability_count} capability groups</p></div>
               <div className="rounded-md border border-border bg-emerald-500/5 p-4"><div className="flex items-center gap-2 text-emerald-300"><MapPin size={16} /><p className="text-[10px] font-black uppercase tracking-wider">Service location</p></div><p className="mt-3 text-sm font-bold text-foreground">{releasePreview.profile.location || "Location missing"}</p><p className="mt-2 text-xs text-muted-foreground">{releasePreview.profile.service_radius_km ?? 0} km service radius</p></div>
             </div>
-            <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Supplier product releases</p><div className="divide-y divide-border rounded-md border border-border">{releasePreview.profile.product_releases.map((product) => <div key={product.catalog_product_id} className="flex items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="truncate text-xs font-bold text-foreground">{product.product_name}</p><p className="mt-1 font-mono text-[9px] text-muted-foreground">Staging v{product.schema_version} · {product.schema_release_sha256?.slice(0, 12) || "not saved"}</p></div><Badge variant={product.ready ? "success" : "destructive"}>{product.ready ? "Schema ready" : "Blocked"}</Badge></div>)}</div></div>
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2"><p className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Supplier product releases</p><div className="flex gap-2">{releasePreview.schema_actions.needs_candidate ? <Button size="sm" variant="outline" onClick={pushRequiredSchemas} disabled={schemaSyncing || saving}>{schemaSyncing ? <Loader2 className="animate-spin" /> : <PackageCheck />}Create candidates</Button> : null}{releasePreview.schema_actions.needs_activation ? <Button size="sm" variant="outline" onClick={activateRequiredSchemas} disabled={schemaSyncing || saving}>{schemaSyncing ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Activate schemas</Button> : null}</div></div>
+              <p className="mb-3 text-[10px] leading-4 text-muted-foreground">Products that share a schema family are prepared together. Supplier-specific capability values remain separate.</p>
+              <div className="divide-y divide-border rounded-md border border-border">{releasePreview.profile.product_releases.map((product) => <div key={product.catalog_product_id} className="flex items-center justify-between gap-3 p-3"><div className="min-w-0"><p className="truncate text-xs font-bold text-foreground">{product.product_name}</p><p className="mt-1 font-mono text-[9px] text-muted-foreground">{product.product_key} · staging v{product.schema_version} · {product.schema_release_sha256?.slice(0, 12) || "not saved"}</p>{product.messages[0] ? <p className="mt-1 text-[10px] leading-4 text-muted-foreground">{product.messages[0]}</p> : null}</div><Badge variant={product.state === "ready" ? "success" : product.state === "needs_activation" || product.state === "needs_candidate" ? "orange" : "destructive"}>{productReleaseLabel(product.state)}</Badge></div>)}</div>
+            </div>
             <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Release checks</p><div className="divide-y divide-border rounded-md border border-border">{releasePreview.checks.map((check) => <div key={check.key} className="flex items-start gap-3 p-3">{check.ok ? <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-400" size={16} /> : <XCircle className="mt-0.5 shrink-0 text-red-400" size={16} />}<div><p className="text-xs font-bold text-foreground">{check.label}</p>{!check.ok ? <p className="mt-1 text-[11px] text-red-300">{check.detail}</p> : null}</div></div>)}</div></div>
-            {releasePreview.conflicts.length ? <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2 text-red-300"><AlertTriangle size={16} /><p className="text-xs font-black">Production conflicts</p></div><div className="flex shrink-0 gap-2">{releasePreview.conflicts.some((conflict) => conflict.key.startsWith("production_schema:") || conflict.key.startsWith("schema_drift:")) ? <Button size="sm" variant="outline" onClick={pushRequiredSchemas} disabled={schemaSyncing || saving}>{schemaSyncing ? <Loader2 className="animate-spin" /> : <PackageCheck />}Create candidates</Button> : null}{releasePreview.conflicts.some((conflict) => conflict.key.startsWith("production_candidate_activation:")) ? <Button size="sm" variant="outline" onClick={activateRequiredSchemas} disabled={schemaSyncing || saving}>{schemaSyncing ? <Loader2 className="animate-spin" /> : <LockKeyhole />}Activate candidates</Button> : null}</div></div>{releasePreview.conflicts.map((conflict) => <p key={conflict.key} className="mt-2 text-xs text-red-200">{conflict.message}</p>)}</div> : null}
+            {releasePreview.conflicts.length ? <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3"><div className="flex items-center gap-2 text-red-300"><AlertTriangle size={16} /><p className="text-xs font-black">Release requirements</p></div>{releasePreview.conflicts.map((conflict) => <p key={conflict.key} className="mt-2 text-xs text-red-200">{conflict.message}</p>)}</div> : null}
             <Input value={releaseNotes} onChange={(event) => setReleaseNotes(event.target.value)} placeholder="Internal release note (optional)" />
             <label className={`flex items-start gap-3 rounded-md border p-3 text-xs ${releasePreview.ready ? "border-emerald-500/30 bg-emerald-500/5 text-foreground" : "border-border text-muted-foreground opacity-60"}`}><input type="checkbox" checked={releaseConfirmed} disabled={!releasePreview.ready} onChange={(event) => setReleaseConfirmed(event.target.checked)} className="mt-0.5" /><span>I reviewed this supplier profile and approve copying it to production. WhatsApp and mobile leads will switch immediately.</span></label>
           </> : <div className="rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">The staging supplier profile could not be loaded. Close this dialog and try again.</div>}

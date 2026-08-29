@@ -14,7 +14,6 @@ import {
   LogOut,
   ClipboardList,
   MoreHorizontal,
-  Coins,
   GitBranch,
   Mail,
   Headphones,
@@ -109,7 +108,6 @@ export default function Sidebar() {
       badgeColor: "bg-red-500 text-white animate-pulse"
     },
     { name: "Product Specs", href: "/product-specifications", icon: ListChecks },
-    { name: "Credit System", href: "/credits", icon: Coins },
     ...(environment === "production"
       ? [
           { name: "Test Routing", href: "/whatsapp-routing", icon: Route },
@@ -318,10 +316,6 @@ export default function Sidebar() {
             <DropdownMenuItem onClick={() => router.push("/support-requests")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
               <Headphones size={14} />
               <span>Support Requests{counts.support ? ` (${counts.support})` : ""}</span>
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => router.push("/credits")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
-              <Coins size={14} />
-              <span>Credit System</span>
             </DropdownMenuItem>
             {environment === "production" && (
               <>

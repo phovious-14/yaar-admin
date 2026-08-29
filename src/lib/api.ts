@@ -307,6 +307,17 @@ export interface WhatsAppRoutingRule {
   release_notes: string | null
   status_forward_until: string | null
   staging_cleanup_pending: boolean
+  staging_identity: {
+    type: "supplier" | "buyer" | "both" | "registered" | "unregistered" | "unavailable"
+    user_role: string | null
+    display_name: string | null
+    buyer_id: string | null
+    supplier_id: string | null
+    supplier_shop_name: string | null
+    supplier_active: boolean | null
+    can_preview_supplier_release: boolean
+    supplier_release_block_reason: string | null
+  }
   created_at: string | null
   updated_at: string | null
 }
@@ -315,6 +326,7 @@ export interface WhatsAppRoutingSettings {
   source_environment: "production"
   target_environment: "staging"
   staging_webhook_configured: boolean
+  identity_directory_available: boolean
   cache_ttl_seconds: number
   active_count: number
   quarantined_count: number
@@ -341,11 +353,18 @@ export interface SupplierPromotionPreview {
     products: Array<string | null>
     product_releases: Array<{
       catalog_product_id: string
+      product_key: string
       product_name: string
       schema_version: number
       schema_release_sha256: string | null
+      state: "ready" | "needs_candidate" | "needs_activation" | "invalid"
+      messages: string[]
       ready: boolean
     }>
+  }
+  schema_actions: {
+    needs_candidate: boolean
+    needs_activation: boolean
   }
 }
 
