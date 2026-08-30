@@ -356,6 +356,22 @@ export interface BuyerPromotionPreview {
   excluded_scope: string[]
 }
 
+export interface TestRollbackPreview {
+  source_revision: string
+  ready: boolean
+  mode: "promoted_supplier" | "promoted_buyer" | "route_only"
+  checks: Array<{ key: string; label: string; ok: boolean; detail: string }>
+  profile: {
+    phone_e164: string
+    identity_type: "supplier" | "buyer" | "registered" | "unregistered"
+    source_identity_id: string | null
+    display_name: string | null
+    supplier_shop_name: string | null
+    currently_active: boolean
+  }
+  consequences: string[]
+}
+
 export interface SupplierPromotionPreview {
   promotion_id: string
   status: "ready" | "blocked" | "completed"
@@ -1146,6 +1162,24 @@ export const api = {
     notes?: string
   }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
     return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/identity`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async previewWhatsAppTestRollback(id: string): Promise<TestRollbackPreview> {
+    return apiRequest<TestRollbackPreview>(`/admin/api/settings/whatsapp-routing/numbers/${id}/rollback/preview`, {
+      method: "POST",
+    })
+  },
+
+  async rollbackWhatsAppTestToStaging(id: string, payload: {
+    source_revision: string
+    confirm_rollback: boolean
+    expires_in_days?: number
+    notes?: string
+  }): Promise<{ status: string; mode: TestRollbackPreview["mode"]; rule: WhatsAppRoutingRule }> {
+    return apiRequest<{ status: string; mode: TestRollbackPreview["mode"]; rule: WhatsAppRoutingRule }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/rollback/confirm`, {
       method: "POST",
       body: JSON.stringify(payload),
     })

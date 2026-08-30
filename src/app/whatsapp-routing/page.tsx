@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, CalendarPlus, CheckCircle2, CircleOff, GitBranch, Loader2, LockKeyhole, LogOut, MapPin, PackageCheck, Plus, RefreshCw, Route, Search, ShieldAlert, Trash2, UserCheck, XCircle } from "lucide-react"
+import { AlertTriangle, CalendarPlus, CheckCircle2, CircleOff, GitBranch, Loader2, LockKeyhole, LogOut, MapPin, PackageCheck, Plus, RefreshCw, RotateCcw, Route, Search, ShieldAlert, Trash2, UserCheck, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, BuyerPromotionPreview, SupplierPromotionPreview, WhatsAppRoutingRule, WhatsAppRoutingSettings } from "@/lib/api"
+import { api, BuyerPromotionPreview, SupplierPromotionPreview, TestRollbackPreview, WhatsAppRoutingRule, WhatsAppRoutingSettings } from "@/lib/api"
 
 const countryCodes = ["91", "1", "44", "971", "65"]
 
@@ -76,6 +76,11 @@ export default function WhatsAppRoutingPage() {
   const [previewingBuyer, setPreviewingBuyer] = useState(false)
   const [identityReleaseRule, setIdentityReleaseRule] = useState<WhatsAppRoutingRule | null>(null)
   const [identityReleaseConfirmed, setIdentityReleaseConfirmed] = useState(false)
+  const [rollbackRule, setRollbackRule] = useState<WhatsAppRoutingRule | null>(null)
+  const [rollbackPreview, setRollbackPreview] = useState<TestRollbackPreview | null>(null)
+  const [rollbackConfirmed, setRollbackConfirmed] = useState(false)
+  const [rollbackNotes, setRollbackNotes] = useState("")
+  const [previewingRollback, setPreviewingRollback] = useState(false)
   const [checkCountryCode, setCheckCountryCode] = useState("91")
   const [checkNumber, setCheckNumber] = useState("")
   const [checkResult, setCheckResult] = useState<{ phone_e164: string; target_environment: "staging" | "quarantined" | "production" } | null>(null)
@@ -346,6 +351,44 @@ export default function WhatsAppRoutingPage() {
     }
   }
 
+  const openRollback = async (rule: WhatsAppRoutingRule) => {
+    setRollbackRule(rule)
+    setRollbackPreview(null)
+    setRollbackConfirmed(false)
+    setRollbackNotes("")
+    setPreviewingRollback(true)
+    try {
+      setRollbackPreview(await api.previewWhatsAppTestRollback(rule.id))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not inspect this production test")
+    } finally {
+      setPreviewingRollback(false)
+    }
+  }
+
+  const confirmRollback = async () => {
+    if (!rollbackRule || !rollbackPreview?.ready || !rollbackConfirmed) return
+    setSaving(true)
+    try {
+      await api.rollbackWhatsAppTestToStaging(rollbackRule.id, {
+        source_revision: rollbackPreview.source_revision,
+        confirm_rollback: true,
+        expires_in_days: 30,
+        notes: rollbackNotes.trim() || undefined,
+      })
+      toast.success("Test identity returned to staging for 30 days")
+      setRollbackRule(null)
+      setRollbackPreview(null)
+      setRollbackConfirmed(false)
+      setRollbackNotes("")
+      await load()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not return this test to staging")
+    } finally {
+      setSaving(false)
+    }
+  }
+
   const productionAction = (rule: WhatsAppRoutingRule) => {
     const identity = rule.staging_identity
     if (identity.can_preview_supplier_release) {
@@ -400,7 +443,7 @@ export default function WhatsAppRoutingPage() {
                 <TableCell><Badge variant={rule.staging_identity.type === "supplier" || rule.staging_identity.type === "both" ? "success" : rule.staging_identity.type === "buyer" ? "info" : "zinc"}>{identityLabel(rule)}</Badge><p className="mt-1 text-[9px] capitalize text-muted-foreground">{rule.staging_identity.type}</p></TableCell>
                 <TableCell><Badge variant={rule.routing_state === "staging" ? "default" : rule.routing_state === "quarantined" ? "destructive" : "zinc"}>{rule.routing_state}</Badge></TableCell>
                 <TableCell className="text-[11px] text-muted-foreground">{formatDate(rule.expires_at)}</TableCell>
-                <TableCell><div className="flex flex-wrap justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button>{productionAction(rule)}<Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : rule.staging_cleanup_pending ? <Button size="sm" variant="outline" onClick={() => retryStagingCleanup(rule)} disabled={saving}><RefreshCw />Retry staging cleanup</Button> : <span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>}</div></TableCell>
+                <TableCell><div className="flex flex-wrap items-center justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button>{productionAction(rule)}<Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : <><span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>{rule.staging_cleanup_pending ? <Button size="sm" variant="outline" onClick={() => retryStagingCleanup(rule)} disabled={saving}><RefreshCw />Retry cleanup</Button> : null}<Button size="sm" variant="outline" onClick={() => openRollback(rule)} disabled={saving}><RotateCcw />Return to staging</Button></>}</div></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
@@ -450,6 +493,23 @@ export default function WhatsAppRoutingPage() {
             <label className={`flex items-start gap-3 rounded-md border p-3 text-xs ${buyerPreview.ready ? "border-emerald-500/30 bg-emerald-500/5 text-foreground" : "border-border text-muted-foreground opacity-60"}`}><input type="checkbox" checked={buyerConfirmed} disabled={!buyerPreview.ready} onChange={(event) => setBuyerConfirmed(event.target.checked)} className="mt-0.5" /><span>I reviewed this buyer and approve creating or connecting their production buyer identity.</span></label>
           </> : <div className="rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">The staging buyer profile could not be loaded. Close this dialog and try again.</div>}
           <DialogFooter><Button variant="outline" onClick={() => setBuyerRule(null)} disabled={saving}>Cancel</Button><Button onClick={confirmBuyerRelease} disabled={saving || previewingBuyer || !buyerPreview?.ready || !buyerConfirmed}>{saving ? <Loader2 className="animate-spin" /> : <UserCheck />}Move buyer</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!rollbackRule} onOpenChange={(open) => { if (!open) { setRollbackRule(null); setRollbackPreview(null); setRollbackConfirmed(false); setRollbackNotes("") } }}>
+        <DialogContent className="max-w-xl max-h-[88vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Return test to staging?</DialogTitle><DialogDescription>Restore this number as a staging test identity. Production history is retained and nothing is deleted.</DialogDescription></DialogHeader>
+          {previewingRollback ? <div className="min-h-40 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground"><Loader2 className="animate-spin text-primary" /><span>Checking staging identity and production work</span></div> : rollbackPreview ? <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 p-4"><p className="text-[10px] font-black uppercase tracking-wider text-cyan-300">Staging identity</p><p className="mt-3 text-sm font-bold text-foreground">{rollbackPreview.profile.supplier_shop_name || rollbackPreview.profile.display_name || "Tester only"}</p><p className="mt-1 text-xs capitalize text-muted-foreground">{rollbackPreview.profile.identity_type}</p></div>
+              <div className="rounded-md border border-amber-500/20 bg-amber-500/5 p-4"><p className="text-[10px] font-black uppercase tracking-wider text-amber-300">Rollback mode</p><p className="mt-3 text-sm font-bold text-foreground">{rollbackPreview.mode === "promoted_supplier" ? "Pause production supplier" : rollbackPreview.mode === "promoted_buyer" ? "Pause production buyer" : "Routing only"}</p><p className="mt-1 text-xs text-muted-foreground">Fresh 30-day staging window</p></div>
+            </div>
+            <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Safety checks</p><div className="divide-y divide-border rounded-md border border-border">{rollbackPreview.checks.map((check) => <div key={check.key} className="flex items-start gap-3 p-3">{check.ok ? <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-400" size={16} /> : <XCircle className="mt-0.5 shrink-0 text-red-400" size={16} />}<div><p className="text-xs font-bold text-foreground">{check.label}</p>{!check.ok ? <p className="mt-1 text-[11px] text-red-300">{check.detail}</p> : null}</div></div>)}</div></div>
+            <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">What will happen</p><div className="space-y-2">{rollbackPreview.consequences.map((item) => <div key={item} className="flex items-start gap-2 text-xs text-foreground"><RotateCcw size={14} className="mt-0.5 shrink-0 text-amber-300" />{item}</div>)}</div></div>
+            <Input value={rollbackNotes} onChange={(event) => setRollbackNotes(event.target.value)} placeholder="Internal rollback note (optional)" />
+            <label className={`flex items-start gap-3 rounded-md border p-3 text-xs ${rollbackPreview.ready ? "border-amber-500/30 bg-amber-500/5 text-foreground" : "border-border text-muted-foreground opacity-60"}`}><input type="checkbox" checked={rollbackConfirmed} disabled={!rollbackPreview.ready} onChange={(event) => setRollbackConfirmed(event.target.checked)} className="mt-0.5" /><span>I reviewed the production checks and approve returning this identity to staging.</span></label>
+          </> : <div className="rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">Rollback details could not be loaded. Close this dialog and try again.</div>}
+          <DialogFooter><Button variant="outline" onClick={() => setRollbackRule(null)} disabled={saving}>Cancel</Button><Button onClick={confirmRollback} disabled={saving || previewingRollback || !rollbackPreview?.ready || !rollbackConfirmed}>{saving ? <Loader2 className="animate-spin" /> : <RotateCcw />}Return to staging</Button></DialogFooter>
         </DialogContent>
       </Dialog>
 
