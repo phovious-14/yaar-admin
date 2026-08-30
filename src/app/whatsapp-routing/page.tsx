@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
-import { AlertTriangle, CalendarPlus, CheckCircle2, CircleOff, GitBranch, Loader2, LockKeyhole, MapPin, PackageCheck, Plus, RefreshCw, Route, Search, ShieldAlert, Trash2, XCircle } from "lucide-react"
+import { AlertTriangle, CalendarPlus, CheckCircle2, CircleOff, GitBranch, Loader2, LockKeyhole, LogOut, MapPin, PackageCheck, Plus, RefreshCw, Route, Search, ShieldAlert, Trash2, UserCheck, XCircle } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { api, SupplierPromotionPreview, WhatsAppRoutingRule, WhatsAppRoutingSettings } from "@/lib/api"
+import { api, BuyerPromotionPreview, SupplierPromotionPreview, WhatsAppRoutingRule, WhatsAppRoutingSettings } from "@/lib/api"
 
 const countryCodes = ["91", "1", "44", "971", "65"]
 
@@ -69,6 +69,13 @@ export default function WhatsAppRoutingPage() {
   const [releasePreview, setReleasePreview] = useState<SupplierPromotionPreview | null>(null)
   const [previewingRelease, setPreviewingRelease] = useState(false)
   const [schemaSyncing, setSchemaSyncing] = useState(false)
+  const [buyerRule, setBuyerRule] = useState<WhatsAppRoutingRule | null>(null)
+  const [buyerPreview, setBuyerPreview] = useState<BuyerPromotionPreview | null>(null)
+  const [buyerConfirmed, setBuyerConfirmed] = useState(false)
+  const [buyerNotes, setBuyerNotes] = useState("")
+  const [previewingBuyer, setPreviewingBuyer] = useState(false)
+  const [identityReleaseRule, setIdentityReleaseRule] = useState<WhatsAppRoutingRule | null>(null)
+  const [identityReleaseConfirmed, setIdentityReleaseConfirmed] = useState(false)
   const [checkCountryCode, setCheckCountryCode] = useState("91")
   const [checkNumber, setCheckNumber] = useState("")
   const [checkResult, setCheckResult] = useState<{ phone_e164: string; target_environment: "staging" | "quarantined" | "production" } | null>(null)
@@ -282,6 +289,77 @@ export default function WhatsAppRoutingPage() {
     }
   }
 
+  const openBuyerRelease = async (rule: WhatsAppRoutingRule) => {
+    if (!rule.staging_identity.can_preview_buyer_release) {
+      toast.error(rule.staging_identity.buyer_release_block_reason || "This test number is not an active staging buyer")
+      return
+    }
+    setBuyerRule(rule)
+    setBuyerPreview(null)
+    setBuyerConfirmed(false)
+    setBuyerNotes("")
+    setPreviewingBuyer(true)
+    try {
+      setBuyerPreview(await api.previewWhatsAppBuyerPromotion(rule.id))
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not inspect the staging buyer")
+    } finally {
+      setPreviewingBuyer(false)
+    }
+  }
+
+  const confirmBuyerRelease = async () => {
+    if (!buyerRule || !buyerPreview?.ready || !buyerConfirmed) return
+    setSaving(true)
+    try {
+      const result = await api.releaseWhatsAppBuyer(buyerRule.id, {
+        source_revision: buyerPreview.source_revision,
+        confirm_profile_transfer: true,
+        notes: buyerNotes.trim() || undefined,
+      })
+      toast.success(result.staging_acknowledged ? "Buyer moved to production" : "Buyer is live in production; staging retirement is pending")
+      setBuyerRule(null)
+      setBuyerPreview(null)
+      setBuyerConfirmed(false)
+      setBuyerNotes("")
+      await load()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not move the buyer to production")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const confirmIdentityRelease = async () => {
+    if (!identityReleaseRule || !identityReleaseConfirmed) return
+    setSaving(true)
+    try {
+      await api.releaseWhatsAppTestIdentity(identityReleaseRule.id, { confirm_release: true })
+      toast.success("Test ended. Future activity will use production.")
+      setIdentityReleaseRule(null)
+      setIdentityReleaseConfirmed(false)
+      await load()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not end the staging test")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const productionAction = (rule: WhatsAppRoutingRule) => {
+    const identity = rule.staging_identity
+    if (identity.can_preview_supplier_release) {
+      return <Button size="sm" variant="outline" onClick={() => openRelease(rule)}><LockKeyhole />Move supplier</Button>
+    }
+    if (identity.can_preview_buyer_release) {
+      return <Button size="sm" variant="outline" onClick={() => openBuyerRelease(rule)}><UserCheck />Move buyer</Button>
+    }
+    if (identity.can_release_test_identity) {
+      return <Button size="sm" variant="outline" onClick={() => { setIdentityReleaseRule(rule); setIdentityReleaseConfirmed(false) }}><LogOut />End test</Button>
+    }
+    return <span className="inline-flex h-8 items-center px-2 text-[10px] text-muted-foreground" title={identity.supplier_release_block_reason || identity.buyer_release_block_reason || undefined}>Resolve role</span>
+  }
+
   return (
     <PageTransition>
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-7">
@@ -322,7 +400,7 @@ export default function WhatsAppRoutingPage() {
                 <TableCell><Badge variant={rule.staging_identity.type === "supplier" || rule.staging_identity.type === "both" ? "success" : rule.staging_identity.type === "buyer" ? "info" : "zinc"}>{identityLabel(rule)}</Badge><p className="mt-1 text-[9px] capitalize text-muted-foreground">{rule.staging_identity.type}</p></TableCell>
                 <TableCell><Badge variant={rule.routing_state === "staging" ? "default" : rule.routing_state === "quarantined" ? "destructive" : "zinc"}>{rule.routing_state}</Badge></TableCell>
                 <TableCell className="text-[11px] text-muted-foreground">{formatDate(rule.expires_at)}</TableCell>
-                <TableCell><div className="flex flex-wrap justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button>{rule.staging_identity.can_preview_supplier_release ? <Button size="sm" variant="outline" onClick={() => openRelease(rule)}><LockKeyhole />Release supplier</Button> : <span className="inline-flex h-8 items-center px-2 text-[10px] text-muted-foreground" title={rule.staging_identity.supplier_release_block_reason || undefined}>No supplier release</span>}<Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : rule.staging_cleanup_pending ? <Button size="sm" variant="outline" onClick={() => retryStagingCleanup(rule)} disabled={saving}><RefreshCw />Retry staging cleanup</Button> : <span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>}</div></TableCell>
+                <TableCell><div className="flex flex-wrap justify-end gap-1.5">{rule.routing_state !== "production" ? <><Button size="sm" variant="outline" onClick={() => toggleRule(rule)}>{rule.enabled ? <CircleOff /> : <CheckCircle2 />}{rule.enabled ? "Quarantine" : "Enable"}</Button><Button size="sm" variant="outline" onClick={() => extendRule(rule)}><CalendarPlus />30 days</Button>{productionAction(rule)}<Button size="icon" variant="ghost" onClick={() => setRemoveRule(rule)} aria-label={`Quarantine ${formatPhone(rule)}`}><Trash2 className="text-red-400" /></Button></> : rule.staging_cleanup_pending ? <Button size="sm" variant="outline" onClick={() => retryStagingCleanup(rule)} disabled={saving}><RefreshCw />Retry staging cleanup</Button> : <span className="text-[10px] text-muted-foreground">Released {formatDate(rule.released_at)}</span>}</div></TableCell>
               </TableRow>
             ))}</TableBody>
           </Table>
@@ -343,6 +421,36 @@ export default function WhatsAppRoutingPage() {
 
       <Dialog open={!!removeRule} onOpenChange={(open) => { if (!open) setRemoveRule(null) }}>
         <DialogContent><DialogHeader><DialogTitle>Quarantine test number?</DialogTitle><DialogDescription>{removeRule ? `${formatPhone(removeRule)} will stop reaching staging and will not enter production workflows.` : ""}</DialogDescription></DialogHeader><DialogFooter><Button variant="outline" onClick={() => setRemoveRule(null)} disabled={saving}>Cancel</Button><Button variant="destructive" onClick={confirmRemove} disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : <Trash2 />}Quarantine</Button></DialogFooter></DialogContent>
+      </Dialog>
+
+      <Dialog open={!!identityReleaseRule} onOpenChange={(open) => { if (!open) { setIdentityReleaseRule(null); setIdentityReleaseConfirmed(false) } }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>End staging test?</DialogTitle><DialogDescription>{identityReleaseRule ? `${formatPhone(identityReleaseRule)} will use production for future WhatsApp and app activity. No staging profile or history will be copied.` : ""}</DialogDescription></DialogHeader>
+          <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-100">A production account will be created naturally after the user sends their next message or signs in.</div>
+          <label className="flex items-start gap-3 rounded-md border border-border p-3 text-xs text-muted-foreground"><input type="checkbox" checked={identityReleaseConfirmed} onChange={(event) => setIdentityReleaseConfirmed(event.target.checked)} className="mt-0.5" /><span>I confirm this is a tester-only identity and staging history should remain isolated.</span></label>
+          <DialogFooter><Button variant="outline" onClick={() => setIdentityReleaseRule(null)} disabled={saving}>Cancel</Button><Button onClick={confirmIdentityRelease} disabled={saving || !identityReleaseConfirmed}>{saving ? <Loader2 className="animate-spin" /> : <LogOut />}End test</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!buyerRule} onOpenChange={(open) => { if (!open) { setBuyerRule(null); setBuyerPreview(null); setBuyerNotes(""); setBuyerConfirmed(false) } }}>
+        <DialogContent className="max-w-xl max-h-[88vh] overflow-y-auto">
+          <DialogHeader><DialogTitle>Move buyer to production</DialogTitle><DialogDescription>Copy the minimal buyer identity, then route future activity to production. Test transactions stay in staging.</DialogDescription></DialogHeader>
+          {previewingBuyer ? <div className="min-h-40 flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground"><Loader2 className="animate-spin text-primary" /><span>Checking buyer identity and active requests</span></div> : buyerPreview ? <>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-md border border-cyan-500/20 bg-cyan-500/5 p-4"><p className="text-[10px] font-black uppercase tracking-wider text-cyan-300">Buyer identity</p><p className="mt-3 text-sm font-bold text-foreground">{buyerPreview.profile.business_name || buyerPreview.profile.display_name || "Buyer"}</p><p className="mt-1 text-xs text-muted-foreground">+{buyerPreview.profile.phone_e164}</p><p className="mt-2 text-xs text-muted-foreground">{buyerPreview.profile.location || "No saved buyer location"}</p></div>
+              <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 p-4"><p className="text-[10px] font-black uppercase tracking-wider text-emerald-300">Transfer boundary</p><p className="mt-3 text-sm font-bold text-foreground">Minimal profile only</p><p className="mt-2 text-xs text-muted-foreground">{buyerPreview.profile.consent_recorded ? "Consent record available" : "No staging consent timestamp"}</p></div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Copied</p><div className="space-y-2">{buyerPreview.transfer_scope.map((item) => <div key={item} className="flex items-start gap-2 text-xs text-foreground"><CheckCircle2 size={14} className="mt-0.5 shrink-0 text-emerald-400" />{item}</div>)}</div></div>
+              <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Stays in staging</p><div className="space-y-2">{buyerPreview.excluded_scope.map((item) => <div key={item} className="flex items-start gap-2 text-xs text-muted-foreground"><CircleOff size={14} className="mt-0.5 shrink-0" />{item}</div>)}</div></div>
+            </div>
+            <div><p className="mb-2 text-[10px] font-black uppercase tracking-wider text-muted-foreground">Release checks</p><div className="divide-y divide-border rounded-md border border-border">{buyerPreview.checks.map((check) => <div key={check.key} className="flex items-start gap-3 p-3">{check.ok ? <CheckCircle2 className="mt-0.5 shrink-0 text-emerald-400" size={16} /> : <XCircle className="mt-0.5 shrink-0 text-red-400" size={16} />}<div><p className="text-xs font-bold text-foreground">{check.label}</p>{!check.ok ? <p className="mt-1 text-[11px] text-red-300">{check.detail}</p> : null}</div></div>)}</div></div>
+            {buyerPreview.conflicts.length ? <div className="rounded-md border border-red-500/30 bg-red-500/10 p-3"><div className="flex items-center gap-2 text-red-300"><AlertTriangle size={16} /><p className="text-xs font-black">Production conflicts</p></div>{buyerPreview.conflicts.map((conflict) => <p key={conflict.key} className="mt-2 text-xs text-red-200">{conflict.message}</p>)}</div> : null}
+            <Input value={buyerNotes} onChange={(event) => setBuyerNotes(event.target.value)} placeholder="Internal release note (optional)" />
+            <label className={`flex items-start gap-3 rounded-md border p-3 text-xs ${buyerPreview.ready ? "border-emerald-500/30 bg-emerald-500/5 text-foreground" : "border-border text-muted-foreground opacity-60"}`}><input type="checkbox" checked={buyerConfirmed} disabled={!buyerPreview.ready} onChange={(event) => setBuyerConfirmed(event.target.checked)} className="mt-0.5" /><span>I reviewed this buyer and approve creating or connecting their production buyer identity.</span></label>
+          </> : <div className="rounded-md border border-red-500/30 bg-red-500/10 p-4 text-sm text-red-200">The staging buyer profile could not be loaded. Close this dialog and try again.</div>}
+          <DialogFooter><Button variant="outline" onClick={() => setBuyerRule(null)} disabled={saving}>Cancel</Button><Button onClick={confirmBuyerRelease} disabled={saving || previewingBuyer || !buyerPreview?.ready || !buyerConfirmed}>{saving ? <Loader2 className="animate-spin" /> : <UserCheck />}Move buyer</Button></DialogFooter>
+        </DialogContent>
       </Dialog>
 
       <Dialog open={!!releaseRule} onOpenChange={(open) => { if (!open) { setReleaseRule(null); setReleasePreview(null); setReleaseNotes(""); setReleaseConfirmed(false); setSchemaSyncing(false) } }}>

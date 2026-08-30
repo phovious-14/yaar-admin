@@ -309,7 +309,9 @@ export interface WhatsAppRoutingRule {
   staging_cleanup_pending: boolean
   staging_identity: {
     type: "supplier" | "buyer" | "both" | "registered" | "unregistered" | "unavailable"
+    user_id: string | null
     user_role: string | null
+    user_active: boolean | null
     display_name: string | null
     buyer_id: string | null
     supplier_id: string | null
@@ -317,6 +319,9 @@ export interface WhatsAppRoutingRule {
     supplier_active: boolean | null
     can_preview_supplier_release: boolean
     supplier_release_block_reason: string | null
+    can_preview_buyer_release: boolean
+    buyer_release_block_reason: string | null
+    can_release_test_identity: boolean
   }
   created_at: string | null
   updated_at: string | null
@@ -332,6 +337,23 @@ export interface WhatsAppRoutingSettings {
   quarantined_count: number
   expiring_soon_count: number
   items: WhatsAppRoutingRule[]
+}
+
+export interface BuyerPromotionPreview {
+  source_revision: string
+  ready: boolean
+  checks: Array<{ key: string; label: string; ok: boolean; detail: string }>
+  conflicts: Array<{ key: string; message: string }>
+  profile: {
+    phone_e164: string
+    display_name: string | null
+    business_name: string | null
+    location: string | null
+    industry_type: string | null
+    consent_recorded: boolean
+  }
+  transfer_scope: string[]
+  excluded_scope: string[]
 }
 
 export interface SupplierPromotionPreview {
@@ -1099,6 +1121,33 @@ export const api = {
   async previewWhatsAppSupplierPromotion(id: string): Promise<SupplierPromotionPreview> {
     return apiRequest<SupplierPromotionPreview>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/preview`, {
       method: "POST",
+    })
+  },
+
+  async previewWhatsAppBuyerPromotion(id: string): Promise<BuyerPromotionPreview> {
+    return apiRequest<BuyerPromotionPreview>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/buyer/preview`, {
+      method: "POST",
+    })
+  },
+
+  async releaseWhatsAppBuyer(id: string, payload: {
+    source_revision: string
+    confirm_profile_transfer: boolean
+    notes?: string
+  }): Promise<{ status: string; rule: WhatsAppRoutingRule; buyer_id: string; staging_acknowledged: boolean }> {
+    return apiRequest<{ status: string; rule: WhatsAppRoutingRule; buyer_id: string; staging_acknowledged: boolean }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/buyer/confirm`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  async releaseWhatsAppTestIdentity(id: string, payload: {
+    confirm_release: boolean
+    notes?: string
+  }): Promise<{ status: string; rule: WhatsAppRoutingRule }> {
+    return apiRequest<{ status: string; rule: WhatsAppRoutingRule }>(`/admin/api/settings/whatsapp-routing/numbers/${id}/release/identity`, {
+      method: "POST",
+      body: JSON.stringify(payload),
     })
   },
 
