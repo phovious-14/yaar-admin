@@ -43,7 +43,7 @@ const SupplierLocationPicker = dynamic(() => import("@/components/supplier-locat
 
 const STEPS = [
   { title: "Business", description: "Contact and identity" },
-  { title: "Products", description: "Exact catalogue" },
+  { title: "Coverage", description: "Capability families" },
   { title: "Capabilities", description: "Sizes and materials" },
   { title: "Review", description: "Delivery and activation" },
 ]
@@ -147,7 +147,11 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
         setGstin(String(supplier.metadata_json?.gstin || ""))
         const productState = hydrateSupplierProducts(optionsData, detailData)
         setSelectedProductIds(productState.selectedProductIds)
-        setCapabilityProductId(productState.selectedProductIds[0] || "")
+        setCapabilityProductId(
+          optionsData.product_groups
+            .flatMap((group) => group.products)
+            .find((product) => product.id === productState.selectedProductIds[0])?.product_key || "",
+        )
         setProductCapabilities(productState.productCapabilities)
         if (productState.unavailableProductIds.length) {
           toast.warning("Archived or unpublished products were removed from this supplier draft.")
@@ -178,17 +182,57 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
     [allProducts, selectedProductIds],
   )
 
-  const capabilityProduct = useMemo(
-    () => selectedProducts.find((product) => product.id === capabilityProductId) || selectedProducts[0] || null,
-    [capabilityProductId, selectedProducts],
+  const allCapabilityGroups = useMemo(
+    () => (options?.product_groups ?? [])
+      .map((group) => ({
+        ...group,
+        products: group.products.filter((product) => product.schema_ready),
+      }))
+      .filter((group) => group.products.length > 0),
+    [options],
   )
+
+  const capabilityGroups = useMemo(() => {
+    const query = productSearch.trim().toLowerCase()
+    return allCapabilityGroups
+      .filter((group) => !query || [group.label, ...group.products.flatMap((product) => [product.name, ...product.aliases])]
+        .some((value) => value.toLowerCase().includes(query)))
+  }, [allCapabilityGroups, productSearch])
+
+  const selectedCapabilityGroups = useMemo(
+    () => allCapabilityGroups.filter((group) => group.products.some((product) => selectedProductIds.includes(product.id))),
+    [allCapabilityGroups, selectedProductIds],
+  )
+
+  const capabilityScopes = useMemo(() => {
+    const scopes = new Map<string, { key: string; label: string; productIds: string[]; product: (typeof selectedProducts)[number] }>()
+    for (const product of selectedProducts) {
+      const current = scopes.get(product.product_key)
+      if (current) {
+        current.productIds.push(product.id)
+      } else {
+        const group = options?.product_groups.find((item) => item.products.some((candidate) => candidate.id === product.id))
+        scopes.set(product.product_key, {
+          key: product.product_key,
+          label: group?.label || product.name,
+          productIds: [product.id],
+          product,
+        })
+      }
+    }
+    return Array.from(scopes.values())
+  }, [options, selectedProducts])
+
+  const capabilityScope = capabilityScopes.find((scope) => scope.key === capabilityProductId) || capabilityScopes[0] || null
+
+  const capabilityProduct = capabilityScope?.product || null
   const capabilityPageCount = Math.max(1, Math.ceil((capabilityProduct?.supplier_fields.length || 0) / CAPABILITY_PAGE_SIZE))
   const visibleCapabilityFields = capabilityProduct?.supplier_fields.slice(
     capabilityPage * CAPABILITY_PAGE_SIZE,
     (capabilityPage + 1) * CAPABILITY_PAGE_SIZE,
   ) || []
   const capabilityCompletedCount = capabilityProduct?.supplier_fields.filter(
-    (field) => (productCapabilities[capabilityProduct.id]?.[field.key] || []).length > 0,
+    (field) => (productCapabilities[capabilityScope?.productIds[0] || capabilityProduct.id]?.[field.key] || []).length > 0,
   ).length || 0
 
   useEffect(() => {
@@ -197,71 +241,50 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
       setCapabilityPage(0)
       return
     }
-    if (!selectedProducts.some((product) => product.id === capabilityProductId)) {
-      setCapabilityProductId(selectedProducts[0].id)
+    if (!capabilityScopes.some((scope) => scope.key === capabilityProductId)) {
+      setCapabilityProductId(capabilityScopes[0].key)
       setCapabilityPage(0)
     }
-  }, [capabilityProductId, selectedProducts])
-
-  const visibleGroups = useMemo(() => {
-    const query = productSearch.trim().toLowerCase()
-    const groups = (options?.product_groups ?? [])
-      .map((group) => ({
-        ...group,
-        products: group.products.filter((product) => product.schema_ready),
-      }))
-      .filter((group) => group.products.length > 0)
-    if (!query) return groups
-    return groups
-      .map((group) => ({
-        ...group,
-        products: group.products.filter((product) =>
-          [product.name, ...product.aliases, group.label]
-            .some((value) => value.toLowerCase().includes(query)),
-        ),
-      }))
-      .filter((group) => group.products.length > 0)
-  }, [options, productSearch])
+  }, [capabilityProductId, capabilityScopes, selectedProducts.length])
 
   const clearError = (field: keyof FieldErrors) => {
     setErrors((current) => ({ ...current, [field]: undefined, server: undefined }))
   }
 
-  const toggleProduct = (productId: string) => {
-    const product = allProducts.find((item) => item.id === productId)
-    if (product && !product.schema_ready) {
-      toast.error(`${product.name} needs a published product specification before onboarding`)
-      return
-    }
+  const toggleCapabilityGroup = (groupId: string) => {
+    const group = options?.product_groups.find((item) => item.id === groupId)
+    if (!group) return
+    const productIds = group.products.filter((product) => product.schema_ready).map((product) => product.id)
+    if (!productIds.length) return
     clearError("products")
     setSelectedProductIds((current) => {
-      if (!current.includes(productId)) return [...current, productId]
+      const isSelected = productIds.some((productId) => current.includes(productId))
+      if (!isSelected) return [...current, ...productIds.filter((productId) => !current.includes(productId))]
       setProductCapabilities((capabilities) => {
         const next = { ...capabilities }
-        delete next[productId]
+        for (const productId of productIds) delete next[productId]
         return next
       })
-      return current.filter((id) => id !== productId)
+      return current.filter((id) => !productIds.includes(id))
     })
   }
 
-  const setCapabilityValues = (productId: string, fieldKey: string, values: string[]) => {
-    setProductCapabilities((current) => ({
-      ...current,
-      [productId]: {
-        ...(current[productId] || {}),
-        [fieldKey]: Array.from(new Set(values.map((value) => value.trim()).filter(Boolean))),
-      },
-    }))
+  const setScopeCapabilityValues = (fieldKey: string, values: string[]) => {
+    if (!capabilityScope) return
+    const normalized = Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)))
+    setProductCapabilities((current) => {
+      const next = { ...current }
+      for (const productId of capabilityScope.productIds) {
+        next[productId] = { ...(next[productId] || {}), [fieldKey]: normalized }
+      }
+      return next
+    })
   }
 
-  const toggleCapabilityOption = (productId: string, fieldKey: string, option: string) => {
-    const selected = productCapabilities[productId]?.[fieldKey] || []
-    setCapabilityValues(
-      productId,
-      fieldKey,
-      selected.includes(option) ? selected.filter((value) => value !== option) : [...selected, option],
-    )
+  const toggleScopeCapabilityOption = (fieldKey: string, option: string) => {
+    if (!capabilityScope) return
+    const selected = productCapabilities[capabilityScope.productIds[0]]?.[fieldKey] || []
+    setScopeCapabilityValues(fieldKey, selected.includes(option) ? selected.filter((value) => value !== option) : [...selected, option])
   }
 
   const addCity = () => {
@@ -287,7 +310,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
       if (!businessType) nextErrors.businessType = "Choose the supplier type"
     }
     if (targetStep === 1 && selectedProductIds.length === 0) {
-      nextErrors.products = "Select at least one fastener product"
+      nextErrors.products = "Select at least one capability family"
     }
     setErrors(nextErrors)
     return Object.keys(nextErrors).length === 0
@@ -627,45 +650,46 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                 <div className="flex items-center gap-3 border-b border-border pb-4">
                   <PackageSearch className="h-5 w-5 text-network" />
                   <div>
-                    <h2 id="products-step-title" className="text-lg font-semibold">Exact products supplied</h2>
-                    <p className="text-sm text-muted-foreground">Choose verified products, then configure the exact capabilities this supplier can fulfil.</p>
+                    <h2 id="products-step-title" className="text-lg font-semibold">What can this supplier fulfil?</h2>
+                    <p className="text-sm text-muted-foreground">Choose capability families. Product coverage is generated from the published fastener catalogue.</p>
                   </div>
                 </div>
 
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
-                  <Input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search hex bolts, Allen bolts, pop rivets..." className="h-11 pl-10 text-sm" autoFocus />
+                  <Input value={productSearch} onChange={(event) => setProductSearch(event.target.value)} placeholder="Search capability families, for example bolts or nuts" className="h-11 pl-10 text-sm" autoFocus />
                 </div>
 
-                {selectedProducts.length > 0 && (
+                {selectedCapabilityGroups.length > 0 && (
                   <div className="rounded-lg border border-network/20 bg-network/5 p-3 sm:p-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-black uppercase tracking-wide text-network">Selected products · {selectedProducts.length}</p>
-                        <p className="mt-1 text-xs text-muted-foreground">Capabilities are specific to each product. Configure them before activation.</p>
+                        <p className="text-xs font-black uppercase tracking-wide text-network">Selected capability families · {selectedCapabilityGroups.length}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">Each family covers its published products. Configure the actual sizes, materials and grades next.</p>
                       </div>
-                      <Badge variant="network">Supplier catalogue</Badge>
+                      <Badge variant="network">Capability coverage</Badge>
                     </div>
                     <div className="grid gap-3 lg:grid-cols-2">
-                      {selectedProducts.map((product) => {
-                        const completed = product.supplier_fields.filter((field) => (productCapabilities[product.id]?.[field.key] || []).length > 0).length
+                      {selectedCapabilityGroups.map((group) => {
+                        const coveredProducts = group.products.filter((product) => selectedProductIds.includes(product.id)).length
+                        const scopeKeys = Array.from(new Set(group.products.map((product) => product.product_key)))
                         return (
-                          <div key={product.id} className="rounded-md border border-network/20 bg-background/40 p-3">
+                          <div key={group.id} className="rounded-md border border-network/20 bg-background/40 p-3">
                             <div className="flex items-start justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-bold text-foreground">{product.name}</p>
-                                <p className="mt-1 text-[10px] text-muted-foreground">{completed}/{product.supplier_fields.length} capability fields configured</p>
+                                <p className="truncate text-sm font-bold text-foreground">{group.label}</p>
+                                <p className="mt-1 text-[10px] text-muted-foreground">{coveredProducts} published products covered · {scopeKeys.length} schema {scopeKeys.length === 1 ? "family" : "families"}</p>
                               </div>
-                              <button type="button" onClick={() => toggleProduct(product.id)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-red-500/10 hover:text-red-300" aria-label={`Remove ${product.name}`}>
+                              <button type="button" onClick={() => toggleCapabilityGroup(group.id)} className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-red-500/10 hover:text-red-300" aria-label={`Remove ${group.label}`}>
                                 <X className="h-3.5 w-3.5" />
                               </button>
                             </div>
                             <div className="mt-3 flex flex-wrap gap-1.5">
-                              {product.supplier_fields.slice(0, 5).map((field) => <span key={field.key} className="rounded border border-network/20 bg-network/5 px-2 py-1 text-[10px] text-network">{field.label}</span>)}
-                              {product.supplier_fields.length > 5 && <span className="rounded border border-border px-2 py-1 text-[10px] text-muted-foreground">+{product.supplier_fields.length - 5} more</span>}
+                              {group.products.slice(0, 5).map((product) => <span key={product.id} className="rounded border border-network/20 bg-network/5 px-2 py-1 text-[10px] text-network">{product.name}</span>)}
+                              {group.products.length > 5 && <span className="rounded border border-border px-2 py-1 text-[10px] text-muted-foreground">+{group.products.length - 5} more products</span>}
                             </div>
-                            <Button type="button" size="sm" variant="outline" onClick={() => { setCapabilityProductId(product.id); setCapabilityPage(0); setStep(2) }} className="mt-3 w-full normal-case tracking-normal">
-                              <ListChecks /> Configure capabilities
+                            <Button type="button" size="sm" variant="outline" onClick={() => { setCapabilityProductId(scopeKeys[0] || ""); setCapabilityPage(0); setStep(2) }} className="mt-3 w-full normal-case tracking-normal">
+                              <ListChecks /> Configure family capabilities
                             </Button>
                           </div>
                         )
@@ -674,45 +698,38 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                   </div>
                 )}
 
-                <div className="max-h-[430px] space-y-5 overflow-y-auto rounded-lg border border-border bg-zinc-950/30 p-3 sm:p-4">
+                <div className="max-h-[430px] space-y-3 overflow-y-auto rounded-lg border border-border bg-zinc-950/30 p-3 sm:p-4">
                   {optionsLoading && <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground"><Loader2 className="animate-spin" /> Loading fastener catalogue...</div>}
-                  {!optionsLoading && visibleGroups.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No published product matches. Add its schema in Product Specs first.</p>}
-                  {visibleGroups.map((group) => (
-                    <div key={group.id}>
-                      <h3 className="mb-2 text-sm font-semibold text-foreground">{group.label}</h3>
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {group.products.map((product) => {
-                          const selected = selectedProductIds.includes(product.id)
-                          return (
-                            <button
-                              key={product.id}
-                              type="button"
-                              aria-pressed={selected}
-                              disabled={!product.schema_ready}
-                              onClick={() => toggleProduct(product.id)}
-                              className={cn(
-                                "flex min-h-11 items-center gap-3 rounded-md border px-3 py-2 text-left text-sm transition-colors",
-                                !product.schema_ready ? "cursor-not-allowed border-border bg-zinc-950/50 text-muted-foreground/50" : selected ? "border-network bg-network/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
-                              )}
-                            >
-                              <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded border", selected ? "border-network bg-network text-white" : "border-zinc-600")}>
-                                {selected && <Check className="h-3.5 w-3.5" />}
-                              </span>
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate">{product.name}</span>
-                                <span className="mt-0.5 block text-[10px] text-muted-foreground">{product.supplier_fields.length} capability fields</span>
-                              </span>
-                              {!product.schema_ready && <Badge variant="destructive">Schema {product.schema_status}</Badge>}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-                  ))}
+                  {!optionsLoading && capabilityGroups.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No published capability family matches. Publish its schema in Product Specs first.</p>}
+                  {capabilityGroups.map((group) => {
+                    const selected = group.products.some((product) => selectedProductIds.includes(product.id))
+                    const fieldCount = Math.max(...group.products.map((product) => product.supplier_fields.length), 0)
+                    return (
+                      <button
+                        key={group.id}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleCapabilityGroup(group.id)}
+                        className={cn(
+                          "flex w-full items-center gap-4 rounded-md border px-4 py-3 text-left transition-colors",
+                          selected ? "border-network bg-network/10 text-foreground" : "border-border bg-zinc-900/40 text-muted-foreground hover:border-zinc-600 hover:text-foreground",
+                        )}
+                      >
+                        <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border", selected ? "border-network bg-network text-white" : "border-zinc-600")}>
+                          {selected && <Check className="h-4 w-4" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold">{group.label}</span>
+                          <span className="mt-1 block text-xs text-muted-foreground">{group.products.length} published products · {fieldCount} capability fields</span>
+                        </span>
+                        <span className="hidden text-xs font-semibold text-network sm:block">{selected ? "Included" : "Add family"}</span>
+                      </button>
+                    )
+                  })}
                 </div>
 
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
-                  <div><p className="text-sm font-medium">Product not listed?</p><p className="mt-1 text-xs text-muted-foreground">Create and publish it in Product Specs so buyer questions and matching remain reliable.</p></div>
+                  <div><p className="text-sm font-medium">Capability family not listed?</p><p className="mt-1 text-xs text-muted-foreground">Publish its global schema in Product Specs before adding it to a supplier.</p></div>
                   <Button type="button" variant="outline" onClick={() => router.push("/product-specifications")} className="shrink-0 normal-case tracking-normal"><Plus />Product Specs</Button>
                 </div>
                 <FieldError message={errors.products} />
@@ -725,20 +742,20 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                   <ListChecks className="h-5 w-5 text-info" />
                   <div>
                     <h2 id="capabilities-step-title" className="text-lg font-semibold">Supplier capabilities</h2>
-                    <p className="text-sm text-muted-foreground">Record verified values for each product. Blank fields remain unknown and do not block matching.</p>
+                    <p className="text-sm text-muted-foreground">Record the values this supplier can actually fulfil. These values are applied to every published product covered by the family.</p>
                   </div>
                 </div>
                 {capabilityProduct && (
                   <div className="space-y-4">
                     <div className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                       <div className="space-y-2">
-                        <label className="text-sm font-medium">Product to configure</label>
-                        <Select value={capabilityProduct.id} onValueChange={(value) => { setCapabilityProductId(value); setCapabilityPage(0) }}>
+                        <label className="text-sm font-medium">Capability family to configure</label>
+                        <Select value={capabilityScope?.key || ""} onValueChange={(value) => { setCapabilityProductId(value); setCapabilityPage(0) }}>
                           <SelectTrigger className="h-11 text-sm"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {selectedProducts.map((product) => {
-                              const completed = product.supplier_fields.filter((field) => (productCapabilities[product.id]?.[field.key] || []).length > 0).length
-                              return <SelectItem key={product.id} value={product.id}>{product.name} · {completed}/{product.supplier_fields.length}</SelectItem>
+                            {capabilityScopes.map((scope) => {
+                              const completed = scope.product.supplier_fields.filter((field) => (productCapabilities[scope.productIds[0]]?.[field.key] || []).length > 0).length
+                              return <SelectItem key={scope.key} value={scope.key}>{scope.label} · {completed}/{scope.product.supplier_fields.length}</SelectItem>
                             })}
                           </SelectContent>
                         </Select>
@@ -751,7 +768,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
 
                     <section className="rounded-lg border border-border bg-zinc-950/20 p-4 sm:p-5">
                       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-                        <div><h3 className="text-base font-semibold text-foreground">{capabilityProduct.name}</h3><p className="mt-1 text-xs text-muted-foreground">{capabilityProduct.supplier_fields.length ? `Fields ${capabilityPage * CAPABILITY_PAGE_SIZE + 1}-${Math.min((capabilityPage + 1) * CAPABILITY_PAGE_SIZE, capabilityProduct.supplier_fields.length)} of ${capabilityProduct.supplier_fields.length}` : "No capability fields configured"}</p></div>
+                        <div><h3 className="text-base font-semibold text-foreground">{capabilityScope?.label || capabilityProduct.name}</h3><p className="mt-1 text-xs text-muted-foreground">{capabilityProduct.supplier_fields.length ? `Fields ${capabilityPage * CAPABILITY_PAGE_SIZE + 1}-${Math.min((capabilityPage + 1) * CAPABILITY_PAGE_SIZE, capabilityProduct.supplier_fields.length)} of ${capabilityProduct.supplier_fields.length} · applied to ${capabilityScope?.productIds.length || 1} products` : "No capability fields configured"}</p></div>
                         <Badge variant="info">Page {capabilityPage + 1} of {capabilityPageCount}</Badge>
                       </div>
                       {capabilityProduct.supplier_fields.length === 0 ? (
@@ -759,22 +776,22 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                       ) : (
                         <div className="space-y-5">
                           {visibleCapabilityFields.map((field) => {
-                            const selectedValues = productCapabilities[capabilityProduct.id]?.[field.key] || []
+                            const selectedValues = productCapabilities[capabilityScope?.productIds[0] || capabilityProduct.id]?.[field.key] || []
                             return (
                               <div key={field.key} className="space-y-2">
                                 <div className="flex items-center justify-between gap-3">
                                   <label className="text-sm font-medium">{field.label}{field.unit_type ? ` (${field.unit_type})` : ""}</label>
-                                   {field.options.length > 0 && <button type="button" onClick={() => setCapabilityValues(capabilityProduct.id, field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-info hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
+                                    {field.options.length > 0 && <button type="button" onClick={() => setScopeCapabilityValues(field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-info hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
                                 </div>
                                 {field.options.length > 0 ? (
                                   <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1">
                                     {field.options.map((option) => {
                                       const selected = selectedValues.includes(option)
-                                       return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleCapabilityOption(capabilityProduct.id, field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-network bg-network/10 text-network" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
+                                       return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleScopeCapabilityOption(field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-network bg-network/10 text-network" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
                                     })}
                                   </div>
                                 ) : (
-                                  <Input value={selectedValues.join(", ")} onChange={(event) => setCapabilityValues(capabilityProduct.id, field.key, event.target.value.split(","))} placeholder="Values or range, for example M6-M20" className="h-11 text-sm" />
+                                  <Input value={selectedValues.join(", ")} onChange={(event) => setScopeCapabilityValues(field.key, event.target.value.split(","))} placeholder="Values or range, for example M6-M20" className="h-11 text-sm" />
                                 )}
                               </div>
                             )
@@ -810,7 +827,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                   <div><dt className="text-xs text-muted-foreground">Verified shop pin</dt><dd className="mt-1 text-sm font-semibold">{gps ? `${gps.latitude.toFixed(5)}, ${gps.longitude.toFixed(5)}` : "Not selected"}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Matching radius</dt><dd className="mt-1 text-sm font-semibold">{serviceRadiusKm} km</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Business type</dt><dd className="mt-1 text-sm font-semibold capitalize">{businessType}</dd></div>
-                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Products</dt><dd className="mt-2 flex flex-wrap gap-2">{selectedProducts.map((product) => <Badge key={product.id} variant="network" className="normal-case tracking-normal">{product.name} · {Object.values(productCapabilities[product.id] || {}).filter((values) => values.length > 0).length} capabilities</Badge>)}</dd></div>
+                  <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Capability coverage</dt><dd className="mt-2 flex flex-wrap gap-2">{selectedCapabilityGroups.map((group) => <Badge key={group.id} variant="network" className="normal-case tracking-normal">{group.label} · {group.products.length} products</Badge>)}</dd></div>
                 </dl>
 
                 <div className="space-y-3">
