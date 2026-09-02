@@ -18,7 +18,11 @@ import {
   Mail,
   Headphones,
   Route,
-  ListChecks
+  ListChecks,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -38,7 +42,8 @@ export default function Sidebar() {
   const pathname = usePathname()
   const router = useRouter()
   
-  const [isOpen] = useState(true)
+  const [isOpen, setIsOpen] = useState(true)
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
   const [counts, setCounts] = useState({ review: 0, pendingSuppliers: 0, support: 0 })
   const [userName] = useState("Admin Operation")
   const [environment, setEnvironment] = useState<"production" | "staging">("production")
@@ -73,6 +78,10 @@ export default function Sidebar() {
       .then((data) => setEnvironment(data.environment === "staging" ? "staging" : "production"))
       .catch(() => setEnvironment("production"))
   }, [])
+
+  useEffect(() => {
+    setMobileDrawerOpen(false)
+  }, [pathname])
 
   const switchEnvironment = async () => {
     const nextEnvironment = environment === "production" ? "staging" : "production"
@@ -140,11 +149,11 @@ export default function Sidebar() {
       <motion.aside
         animate={{ width: isOpen ? 260 : 80 }}
         transition={{ duration: 0.3, ease: "easeInOut" }}
-        className="hidden md:flex md:sticky top-4 left-4 h-[calc(100vh-2rem)] z-45 bg-zinc-950/45 backdrop-blur-xl border border-white/5 rounded-2xl flex-col justify-between shrink-0 shadow-2xl shadow-black/40 m-4 mr-0"
+        className="sticky left-0 top-0 z-45 hidden h-screen shrink-0 flex-col justify-between border-r border-white/5 bg-zinc-950/75 shadow-2xl shadow-black/40 backdrop-blur-xl md:flex"
       >
         <div>
           {/* Logo Brand Area */}
-          <div className="h-16 flex items-center px-6 border-b border-white/5 gap-3">
+          <div className={cn("relative flex h-16 items-center border-b border-white/5", isOpen ? "gap-3 px-6" : "justify-center px-3")}>
             <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center font-black text-white shadow-[0_0_15px_rgba(249,115,22,0.35)]">
               Y
             </div>
@@ -158,10 +167,22 @@ export default function Sidebar() {
                 YAAR ADMIN
               </motion.span>
             )}
+            <button
+              type="button"
+              onClick={() => setIsOpen((current) => !current)}
+              className={cn(
+                "absolute flex h-7 w-7 items-center justify-center rounded-md border border-white/10 bg-zinc-900 text-zinc-400 transition-colors hover:border-primary/50 hover:text-foreground",
+                isOpen ? "-right-3 top-5" : "-right-3 top-5",
+              )}
+              aria-label={isOpen ? "Collapse sidebar" : "Expand sidebar"}
+              title={isOpen ? "Collapse sidebar" : "Expand sidebar"}
+            >
+              {isOpen ? <PanelLeftClose size={14} /> : <PanelLeftOpen size={14} />}
+            </button>
           </div>
  
           {/* Navigation Links */}
-          <nav className="mt-6 px-3 space-y-1">
+          <nav className="mt-6 space-y-1 px-3">
             {navItems.map((item) => {
               const Icon = item.icon
               const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))
@@ -175,7 +196,7 @@ export default function Sidebar() {
                 <Link
                   href={item.href}
                   className={cn(
-                    "flex items-center gap-3 px-4 py-3 rounded-lg transition-all duration-150 group relative cursor-pointer",
+                    cn("relative flex items-center gap-3 rounded-lg px-4 py-3 transition-all duration-150 group", isOpen ? "justify-start" : "justify-center px-2"),
                     isActive 
                       ? "bg-white/[0.06] text-white border border-white/5 shadow-inner glowing-active-bar font-bold" 
                       : "text-zinc-400 hover:text-white hover:bg-white/[0.04] border-l-2 border-transparent"
@@ -261,6 +282,76 @@ export default function Sidebar() {
           </Button>
         </div>
       </motion.aside>
+
+      {/* Mobile slide-out navigation */}
+      <button
+        type="button"
+        onClick={() => setMobileDrawerOpen(true)}
+        className="fixed left-4 top-4 z-50 flex h-10 w-10 items-center justify-center rounded-md border border-white/10 bg-zinc-950/90 text-zinc-200 shadow-xl backdrop-blur-md md:hidden"
+        aria-label="Open navigation"
+        title="Open navigation"
+      >
+        <Menu size={18} />
+      </button>
+
+      {mobileDrawerOpen && (
+        <div className="fixed inset-0 z-[60] md:hidden">
+          <button
+            type="button"
+            className="drawer-backdrop absolute inset-0"
+            onClick={() => setMobileDrawerOpen(false)}
+            aria-label="Close navigation"
+          />
+          <motion.aside
+            initial={{ x: -280 }}
+            animate={{ x: 0 }}
+            exit={{ x: -280 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="relative flex h-full w-[min(84vw,280px)] flex-col justify-between border-r border-white/10 bg-zinc-950 px-3 py-4 shadow-2xl"
+          >
+            <div>
+              <div className="flex h-12 items-center justify-between border-b border-white/5 px-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-orange-500 to-amber-600 font-black text-white">Y</div>
+                  <span className="text-sm font-black tracking-widest text-white">YAAR ADMIN</span>
+                </div>
+                <button type="button" onClick={() => setMobileDrawerOpen(false)} className="flex h-8 w-8 items-center justify-center rounded-md text-zinc-400 hover:bg-white/5 hover:text-white" aria-label="Close navigation">
+                  <X size={17} />
+                </button>
+              </div>
+              <nav className="mt-5 space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon
+                  const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href))
+                  return (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold transition-colors",
+                        isActive ? "bg-white/[0.07] text-white glowing-active-bar" : "text-zinc-400 hover:bg-white/[0.04] hover:text-white",
+                      )}
+                    >
+                      <Icon size={18} />
+                      <span>{item.name}</span>
+                      {item.badge !== undefined && <Badge variant={item.name === "Human Review" ? "destructive" : "orange"} className="ml-auto">{item.badge}</Badge>}
+                    </Link>
+                  )
+                })}
+              </nav>
+            </div>
+            <div className="space-y-3 border-t border-white/5 pt-4">
+              <Button onClick={switchEnvironment} variant="outline" size="sm" className={cn("w-full justify-between border-white/10", environment === "staging" ? "text-amber-300" : "text-emerald-300")}>
+                <span className="flex items-center gap-2"><GitBranch size={13} /> {environment === "staging" ? "STAGING" : "PRODUCTION"}</span>
+                <span className="text-[9px] text-zinc-500">SWITCH</span>
+              </Button>
+              <Button onClick={handleLogout} variant="ghost" className="w-full justify-center gap-2 border border-white/5 text-zinc-400 hover:text-red-400">
+                <LogOut size={14} /> Logout
+              </Button>
+            </div>
+          </motion.aside>
+        </div>
+      )}
 
       {/* Mobile Floating Bottom Nav Bar (visible on screens smaller than md) */}
       <div className="fixed bottom-4 left-4 right-4 h-16 bg-zinc-950/80 backdrop-blur-xl border border-white/5 rounded-2xl z-50 flex items-center justify-around px-2 shadow-2xl shadow-black/85 md:hidden">

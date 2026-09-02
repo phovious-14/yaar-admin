@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 export default function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const isLoginPage = pathname === "/login"
+  const isFullScreenWorkspace = pathname.startsWith("/suppliers/new") || pathname.startsWith("/product-specifications")
 
   return (
     <TooltipProvider>
@@ -27,7 +28,7 @@ export default function LayoutWrapper({ children }: { children: React.ReactNode 
         {!isLoginPage && <Sidebar />}
         <main className={cn(
           "flex-1 min-h-screen flex flex-col w-full transition-all duration-300 relative z-10",
-          isLoginPage ? "p-0" : "p-4 pb-24 md:p-8 md:pl-6 md:pb-8"
+          isLoginPage ? "p-0" : isFullScreenWorkspace ? "min-w-0 p-0 pb-24 pt-16 md:pb-0 md:pt-0" : "p-4 pb-24 md:p-8 md:pl-6 md:pb-8"
         )}>
           {children}
         </main>
