@@ -2,6 +2,7 @@
 
 import { useEffect, useState, use } from "react"
 import { useRouter } from "next/navigation"
+import dynamic from "next/dynamic"
 import { motion, AnimatePresence } from "framer-motion"
 import { 
   ArrowLeft, 
@@ -31,6 +32,8 @@ import StatusBadge from "@/components/status-badge"
 import ConfirmDialog from "@/components/confirm-dialog"
 import PageTransition from "@/components/page-transition"
 import { cn, formatDate } from "@/lib/utils"
+
+const InquiryRoutingGraph = dynamic(() => import("@/components/inquiry-routing-graph"), { ssr: false })
 
 // Shadcn UI Components
 import { Button } from "@/components/ui/button"
@@ -469,6 +472,17 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
           )}
         </div>
       </div>
+
+      {/* Explain the authoritative product, location, and supplier decision path. */}
+      <Card className="glass-panel border-white/5 mb-6">
+        <CardHeader className="pb-3 pt-6 px-6">
+          <CardTitle className="text-xs font-black text-muted-foreground uppercase tracking-wider">Routing explanation</CardTitle>
+          <p className="text-xs text-muted-foreground">Trace the captured specifications and buyer location into the exact supplier variant and any quote received.</p>
+        </CardHeader>
+        <CardContent className="px-6 pb-6">
+          <InquiryRoutingGraph inquiry={inquiry} routedSuppliers={routed_suppliers} quotes={quotes} />
+        </CardContent>
+      </Card>
 
       {/* Grid workspace */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

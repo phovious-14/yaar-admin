@@ -11,7 +11,7 @@ import { checkBackendContract } from "../scripts/check-backend-contract.ts"
 
 const contract = {
   name: "admin_supplier_editor",
-  version: 1,
+  version: 2,
   environment: "production",
   features: [
     "catalog_product_ids",
@@ -19,6 +19,7 @@ const contract = {
     "supplier_draft_resume",
     "product_specification_versions",
     "atomic_supplier_profile_save",
+    "supplier_capability_variants",
   ],
 }
 
@@ -82,7 +83,7 @@ test("prebuild gate verifies the backend environment and contract", async () => 
 
   const result = await checkBackendContract("production", "https://backend.example", fetcher as typeof fetch)
 
-  assert.equal(result.version, 1)
+  assert.equal(result.version, 2)
 })
 
 test("prebuild gate rejects an environment URL mix-up", async () => {

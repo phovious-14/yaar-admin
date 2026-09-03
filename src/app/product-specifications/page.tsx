@@ -225,7 +225,7 @@ export default function ProductSpecificationsPage() {
             </div>
           </div>
 
-          {schemaView === "map" ? <ProductSchemaMap productName={productName} productKey={productKey} fields={fields} /> : <div className="grid overflow-hidden rounded-lg border border-border bg-zinc-950/20 lg:grid-cols-[230px_minmax(0,1fr)]">
+          {schemaView === "map" ? <ProductSchemaMap productName={productName} productKey={productKey} fields={fields} onFieldSelect={(index) => { setActiveFieldIndex(index); setSchemaView("builder") }} /> : <div className="grid overflow-hidden rounded-lg border border-border bg-zinc-950/20 lg:grid-cols-[230px_minmax(0,1fr)]">
             <nav aria-label="Specification fields" className="max-h-[560px] overflow-y-auto border-b border-border p-2 lg:border-b-0 lg:border-r">
               {fields.map((field, index) => {
                 const selected = activeFieldIndex === index

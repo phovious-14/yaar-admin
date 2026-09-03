@@ -29,6 +29,7 @@ import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 
 const SupplierNetworkMap = dynamic(() => import("@/components/supplier-network-map"), { ssr: false })
+const SupplierCapabilityCoverageGraph = dynamic(() => import("@/components/supplier-capability-coverage-graph"), { ssr: false })
 
 export default function DashboardPage() {
   const router = useRouter()
@@ -40,7 +41,7 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false)
   
   // Tab controller: funnel | network | timeline
-  const [activeTabState, setActiveTabState] = useState<"funnel" | "network" | "timeline">("funnel")
+  const [activeTabState, setActiveTabState] = useState<"funnel" | "network" | "coverage" | "timeline">("funnel")
   
   // Real-time chart data points (Live Ingest Timeline)
   const [liveData, setLiveData] = useState<number[]>([15, 24, 18, 30, 25, 42, 35, 48, 40, 55])
@@ -304,6 +305,15 @@ export default function DashboardPage() {
                   <MapPinned size={11} />
                   Supplier Map
                 </button>
+                <button
+                  onClick={() => setActiveTabState("coverage")}
+                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[10px] font-black uppercase tracking-wider transition-all ${
+                    activeTabState === "coverage" ? "border border-white/5 bg-white/[0.08] text-foreground shadow-inner" : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <Database size={11} />
+                  Capability Graph
+                </button>
               </div>
             </CardHeader>
 
@@ -429,6 +439,19 @@ export default function DashboardPage() {
                     ) : (
                       <div className="flex h-[420px] items-center justify-center text-sm text-muted-foreground">Loading supplier coverage...</div>
                     )}
+                  </motion.div>
+                )}
+
+                {activeTabState === "coverage" && (
+                  <motion.div
+                    key="coverage"
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10 }}
+                    transition={{ duration: 0.2 }}
+                    className="overflow-hidden rounded-md border border-border"
+                  >
+                    {supplierNetwork ? <SupplierCapabilityCoverageGraph network={supplierNetwork} /> : networkError ? <div className="flex h-[420px] items-center justify-center px-6 text-center text-sm text-muted-foreground">{networkError}</div> : <div className="flex h-[420px] items-center justify-center text-sm text-muted-foreground">Loading supplier coverage...</div>}
                   </motion.div>
                 )}
 

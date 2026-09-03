@@ -54,6 +54,13 @@ export interface InquiryDetail {
     last_error: string | null
     delivery_status: string | null
     delivery_attempts: number
+    score?: number | null
+    reasons?: string[]
+    catalog_product_id?: string | null
+    offering_schema_version?: number | null
+    matched_fields?: string[]
+    matched_variant_id?: string | null
+    matched_attributes?: Record<string, string[]>
   }>
   quotes: Array<{
     quote_id: string
@@ -621,6 +628,13 @@ export interface SupplierNetwork {
     delivery_available: boolean
     response_score: number
     place: SupplierPlace
+    products?: Array<{
+      id: string
+      name: string
+      product_key: string
+      variant_count: number
+      in_stock_variant_count: number
+    }>
   }>
   refreshed_at: string
 }

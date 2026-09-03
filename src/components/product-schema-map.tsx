@@ -25,6 +25,7 @@ type SchemaMapProps = {
     options: string[]
     is_active: boolean
   }>
+  onFieldSelect?: (index: number) => void
 }
 
 function SchemaNode({ data }: NodeProps<Node<{ label: string; detail: string; tone: "root" | "required" | "optional" }>>) {
@@ -45,9 +46,9 @@ function SchemaNode({ data }: NodeProps<Node<{ label: string; detail: string; to
 
 const nodeTypes = { schema: SchemaNode }
 
-export default function ProductSchemaMap({ productName, productKey, fields }: SchemaMapProps) {
+export default function ProductSchemaMap({ productName, productKey, fields, onFieldSelect }: SchemaMapProps) {
   const nodes = useMemo<Node[]>(() => {
-    const activeFields = fields.filter((field) => field.is_active)
+    const activeFields = fields.map((field, index) => ({ field, index })).filter(({ field }) => field.is_active)
     return [
       {
         id: "product",
@@ -55,7 +56,7 @@ export default function ProductSchemaMap({ productName, productKey, fields }: Sc
         position: { x: 30, y: Math.max(80, activeFields.length * 34) },
         data: { label: productName || productKey || "Product", detail: `${productKey || "draft"} · ${activeFields.length} active fields`, tone: "root" },
       },
-      ...activeFields.map((field, index) => ({
+      ...activeFields.map(({ field, index }) => ({
         id: field.key,
         type: "schema",
         position: { x: 350, y: index * 86 },
@@ -63,6 +64,7 @@ export default function ProductSchemaMap({ productName, productKey, fields }: Sc
           label: field.label || field.key,
           detail: `${field.requirement_level} · ${field.input_type.replace("_", " ")}${field.options.length ? ` · ${field.options.length} options` : ""}`,
           tone: field.requirement_level === "required" ? "required" : "optional",
+          fieldIndex: index,
         },
       })),
     ]
@@ -89,6 +91,11 @@ export default function ProductSchemaMap({ productName, productKey, fields }: Sc
         panOnScroll
         zoomOnDoubleClick={false}
         proOptions={{ hideAttribution: true }}
+        onNodeClick={(_, node) => {
+          if (node.id === "product" || !onFieldSelect) return
+          const fieldIndex = Number((node.data as { fieldIndex?: number }).fieldIndex)
+          if (Number.isInteger(fieldIndex)) onFieldSelect(fieldIndex)
+        }}
       >
         <Background color="#17323b" gap={22} size={1} />
         <Controls showInteractive={false} />
