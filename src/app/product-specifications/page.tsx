@@ -2,7 +2,8 @@
 
 import { ChangeEvent, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, ChevronLeft, ChevronRight, FileUp, ListChecks, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Save, Search, Send, Sparkles, Trash2, TriangleAlert } from "lucide-react"
+import dynamic from "next/dynamic"
+import { Archive, ArrowDown, ArrowUp, Beaker, CheckCircle2, ChevronLeft, ChevronRight, FileUp, ListChecks, Loader2, Plus, RefreshCw, Rocket, RotateCcw, Save, Search, Send, Sparkles, Trash2, TriangleAlert, Workflow } from "lucide-react"
 import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
@@ -11,6 +12,8 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { ProductSchemaReleaseAssessment, ProductSpecificationDetail, ProductSpecificationField, ProductSpecificationSummary, api } from "@/lib/api"
+
+const ProductSchemaMap = dynamic(() => import("@/components/product-schema-map"), { ssr: false })
 
 const quantityField = (): ProductSpecificationField => ({ key: "quantity", label: "Quantity", question: "How many pieces do you need?", requirement_level: "required", display_order: 0, input_type: "number", unit_type: "pieces", options: [], aliases: {}, validation: { min: 1, max: 10000000 }, condition: {}, allow_custom: true, allow_unknown: false, asked_from: "buyer", is_active: true })
 const blankField = (order: number): ProductSpecificationField => ({ key: "", label: "", question: "", requirement_level: "required", display_order: order, input_type: "text", unit_type: null, options: [], aliases: {}, validation: {}, condition: {}, allow_custom: true, allow_unknown: false, asked_from: "buyer", is_active: true })
@@ -41,6 +44,7 @@ export default function ProductSpecificationsPage() {
   const [releaseLoading, setReleaseLoading] = useState(false)
   const [releasePreview, setReleasePreview] = useState<ProductSchemaReleaseAssessment | null>(null)
   const [releaseTestConfirmed, setReleaseTestConfirmed] = useState(false)
+  const [schemaView, setSchemaView] = useState<"builder" | "map">("builder")
 
   const openDetail = async (id: string) => {
     const data = await api.getProductSpecification(id)
@@ -49,6 +53,7 @@ export default function ProductSpecificationsPage() {
     setAliases(active?.aliases || data.aliases); setSourceSummary(active?.source_summary || "")
     setFields((active?.fields || []).map((field, index) => ({ ...field, display_order: index })))
     setActiveFieldIndex(0)
+    setSchemaView("builder")
     setPreview(null); setPreviewAnswers({}); setPreviewValue("")
   }
 
@@ -212,11 +217,15 @@ export default function ProductSpecificationsPage() {
               <Badge variant="info">{fields.length} fields</Badge>
               <Badge variant="destructive">{requiredFieldCount} required</Badge>
               {conditionalFieldCount > 0 && <Badge variant="warning">{conditionalFieldCount} conditional</Badge>}
-              <Button size="sm" variant="outline" onClick={addField}><Plus />Add field</Button>
+              <div className="flex overflow-hidden rounded-md border border-border">
+                <Button size="sm" variant={schemaView === "builder" ? "secondary" : "ghost"} onClick={() => setSchemaView("builder")} className="rounded-none border-0"><ListChecks />Builder</Button>
+                <Button size="sm" variant={schemaView === "map" ? "secondary" : "ghost"} onClick={() => setSchemaView("map")} className="rounded-none border-0"><Workflow />Map</Button>
+              </div>
+              {schemaView === "builder" && <Button size="sm" variant="outline" onClick={addField}><Plus />Add field</Button>}
             </div>
           </div>
 
-          <div className="grid overflow-hidden rounded-lg border border-border bg-zinc-950/20 lg:grid-cols-[230px_minmax(0,1fr)]">
+          {schemaView === "map" ? <ProductSchemaMap productName={productName} productKey={productKey} fields={fields} /> : <div className="grid overflow-hidden rounded-lg border border-border bg-zinc-950/20 lg:grid-cols-[230px_minmax(0,1fr)]">
             <nav aria-label="Specification fields" className="max-h-[560px] overflow-y-auto border-b border-border p-2 lg:border-b-0 lg:border-r">
               {fields.map((field, index) => {
                 const selected = activeFieldIndex === index
@@ -270,7 +279,7 @@ export default function ProductSpecificationsPage() {
                 </div>
               )}
             </div>
-          </div>
+          </div>}
         </div>
       </main>
 

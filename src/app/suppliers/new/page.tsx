@@ -23,6 +23,7 @@ import { toast } from "sonner"
 
 import PageTransition from "@/components/page-transition"
 import GooglePlaceImport from "@/components/google-place-import"
+import SupplierCapabilityMatrix from "@/components/supplier-capability-matrix"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
@@ -34,6 +35,8 @@ import {
   type SupplierDetail,
   type SupplierPlace,
   type SupplierOnboardingOptions,
+  type SupplierCapabilityVariant,
+  type SupplierProductOffering,
 } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { hydrateSupplierProducts, serializeSupplierProducts } from "@/lib/supplier-editor-contract"
@@ -54,8 +57,6 @@ const STEP_TONES = [
   { surface: "bg-info/10", marker: "border-info bg-info", icon: "text-info" },
   { surface: "bg-success/10", marker: "border-success bg-success", icon: "text-success" },
 ] as const
-
-const CAPABILITY_PAGE_SIZE = 5
 
 type FieldErrors = Partial<Record<"phone" | "shopName" | "location" | "gps" | "businessType" | "products" | "server", string>>
 
@@ -99,8 +100,8 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
   const [productSearch, setProductSearch] = useState("")
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([])
   const [productCapabilities, setProductCapabilities] = useState<Record<string, Record<string, string[]>>>({})
+  const [capabilityVariants, setCapabilityVariants] = useState<Record<string, SupplierCapabilityVariant[]>>({})
   const [capabilityProductId, setCapabilityProductId] = useState("")
-  const [capabilityPage, setCapabilityPage] = useState(0)
   const [deliveryAvailable, setDeliveryAvailable] = useState(true)
   const [cityInput, setCityInput] = useState("")
   const [citiesServed, setCitiesServed] = useState<string[]>([])
@@ -148,11 +149,14 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
         const productState = hydrateSupplierProducts(optionsData, detailData)
         setSelectedProductIds(productState.selectedProductIds)
         setCapabilityProductId(
-          optionsData.product_groups
-            .flatMap((group) => group.products)
-            .find((product) => product.id === productState.selectedProductIds[0])?.product_key || "",
+          productState.selectedProductIds[0] || "",
         )
         setProductCapabilities(productState.productCapabilities)
+        setCapabilityVariants(
+          Object.fromEntries(
+            (detailData.offerings || []).map((offering) => [offering.catalog_product_id, offering.variants || []]),
+          ),
+        )
         if (productState.unavailableProductIds.length) {
           toast.warning("Archived or unpublished products were removed from this supplier draft.")
         }
@@ -204,48 +208,33 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
     [allCapabilityGroups, selectedProductIds],
   )
 
-  const capabilityScopes = useMemo(() => {
-    const scopes = new Map<string, { key: string; label: string; productIds: string[]; product: (typeof selectedProducts)[number] }>()
-    for (const product of selectedProducts) {
-      const current = scopes.get(product.product_key)
-      if (current) {
-        current.productIds.push(product.id)
-      } else {
-        const group = options?.product_groups.find((item) => item.products.some((candidate) => candidate.id === product.id))
-        scopes.set(product.product_key, {
-          key: product.product_key,
-          label: group?.label || product.name,
-          productIds: [product.id],
-          product,
-        })
-      }
-    }
-    return Array.from(scopes.values())
-  }, [options, selectedProducts])
-
-  const capabilityScope = capabilityScopes.find((scope) => scope.key === capabilityProductId) || capabilityScopes[0] || null
-
-  const capabilityProduct = capabilityScope?.product || null
-  const capabilityPageCount = Math.max(1, Math.ceil((capabilityProduct?.supplier_fields.length || 0) / CAPABILITY_PAGE_SIZE))
-  const visibleCapabilityFields = capabilityProduct?.supplier_fields.slice(
-    capabilityPage * CAPABILITY_PAGE_SIZE,
-    (capabilityPage + 1) * CAPABILITY_PAGE_SIZE,
-  ) || []
-  const capabilityCompletedCount = capabilityProduct?.supplier_fields.filter(
-    (field) => (productCapabilities[capabilityScope?.productIds[0] || capabilityProduct.id]?.[field.key] || []).length > 0,
-  ).length || 0
+  const capabilityProduct = selectedProducts.find((product) => product.id === capabilityProductId) || selectedProducts[0] || null
+  const capabilityOffering = capabilityProduct ? {
+    id: null,
+    catalog_product_id: capabilityProduct.id,
+    product_name: capabilityProduct.name,
+    product_key: capabilityProduct.product_key,
+    product_specification_id: capabilityProduct.product_specification_id,
+    schema_version: null,
+    schema_release_sha256: null,
+    schema_ready: true,
+    schema_status: "published",
+    capabilities: {},
+    variants: capabilityVariants[capabilityProduct.id] || [],
+    is_active: true,
+    notes: null,
+    fields: capabilityProduct.supplier_fields.map((field) => ({ ...field, is_active: true })),
+  } as SupplierProductOffering : null
 
   useEffect(() => {
     if (!selectedProducts.length) {
       setCapabilityProductId("")
-      setCapabilityPage(0)
       return
     }
-    if (!capabilityScopes.some((scope) => scope.key === capabilityProductId)) {
-      setCapabilityProductId(capabilityScopes[0].key)
-      setCapabilityPage(0)
+    if (!selectedProducts.some((product) => product.id === capabilityProductId)) {
+      setCapabilityProductId(selectedProducts[0].id)
     }
-  }, [capabilityProductId, capabilityScopes, selectedProducts.length])
+  }, [capabilityProductId, selectedProducts])
 
   const clearError = (field: keyof FieldErrors) => {
     setErrors((current) => ({ ...current, [field]: undefined, server: undefined }))
@@ -265,26 +254,13 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
         for (const productId of productIds) delete next[productId]
         return next
       })
+      setCapabilityVariants((variants) => {
+        const next = { ...variants }
+        for (const productId of productIds) delete next[productId]
+        return next
+      })
       return current.filter((id) => !productIds.includes(id))
     })
-  }
-
-  const setScopeCapabilityValues = (fieldKey: string, values: string[]) => {
-    if (!capabilityScope) return
-    const normalized = Array.from(new Set(values.map((value) => value.trim()).filter(Boolean)))
-    setProductCapabilities((current) => {
-      const next = { ...current }
-      for (const productId of capabilityScope.productIds) {
-        next[productId] = { ...(next[productId] || {}), [fieldKey]: normalized }
-      }
-      return next
-    })
-  }
-
-  const toggleScopeCapabilityOption = (fieldKey: string, option: string) => {
-    if (!capabilityScope) return
-    const selected = productCapabilities[capabilityScope.productIds[0]]?.[fieldKey] || []
-    setScopeCapabilityValues(fieldKey, selected.includes(option) ? selected.filter((value) => value !== option) : [...selected, option])
   }
 
   const addCity = () => {
@@ -348,6 +324,21 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
       business_type: businessType || null,
       gstin: gstin.trim().toUpperCase() || null,
       ...products,
+      product_variants: Object.fromEntries(
+        selectedProductIds
+          .map((productId) => [
+            productId,
+            (capabilityVariants[productId] || []).map((variant) => ({
+              attributes: variant.attributes,
+              availability_status: variant.availability_status,
+              stock_quantity: variant.stock_quantity,
+              stock_unit: variant.stock_unit,
+              source: variant.source,
+              notes: variant.notes,
+            })),
+          ])
+          .filter(([, variants]) => variants.length > 0),
+      ),
       custom_products: [],
       delivery_available: deliveryAvailable,
       cities_served: deliveryAvailable ? citiesServed : [],
@@ -389,6 +380,23 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
               ...updatePayload,
               is_active: action === "activate" || Boolean(editingSupplier?.supplier.is_active),
             })
+            for (const productId of selectedProductIds) {
+              const variants = capabilityVariants[productId] || []
+              if (variants.length) {
+                await api.updateSupplierCapabilityVariants(
+                  editId,
+                  productId,
+                  variants.map((variant) => ({
+                    attributes: variant.attributes,
+                    availability_status: variant.availability_status,
+                    stock_quantity: variant.stock_quantity,
+                    stock_unit: variant.stock_unit,
+                    source: variant.source,
+                    notes: variant.notes,
+                  })),
+                )
+              }
+            }
             return editId
           })()
         : (await api.createSupplier(payload)).supplier_id
@@ -688,8 +696,8 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                               {group.products.slice(0, 5).map((product) => <span key={product.id} className="rounded border border-network/20 bg-network/5 px-2 py-1 text-[10px] text-network">{product.name}</span>)}
                               {group.products.length > 5 && <span className="rounded border border-border px-2 py-1 text-[10px] text-muted-foreground">+{group.products.length - 5} more products</span>}
                             </div>
-                            <Button type="button" size="sm" variant="outline" onClick={() => { setCapabilityProductId(scopeKeys[0] || ""); setCapabilityPage(0); setStep(2) }} className="mt-3 w-full normal-case tracking-normal">
-                              <ListChecks /> Configure family capabilities
+                            <Button type="button" size="sm" variant="outline" onClick={() => { setCapabilityProductId(group.products.find((product) => selectedProductIds.includes(product.id))?.id || ""); setStep(2) }} className="mt-3 w-full normal-case tracking-normal">
+                              <ListChecks /> Configure exact stock
                             </Button>
                           </div>
                         )
@@ -742,7 +750,7 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                   <ListChecks className="h-5 w-5 text-info" />
                   <div>
                     <h2 id="capabilities-step-title" className="text-lg font-semibold">Supplier capabilities</h2>
-                    <p className="text-sm text-muted-foreground">Record the values this supplier can actually fulfil. These values are applied to every published product covered by the family.</p>
+                    <p className="text-sm text-muted-foreground">Add exact stock combinations. A supplier with Hex M3 and Round M8 will only receive the matching request, never a mixed combination.</p>
                   </div>
                 </div>
                 {capabilityProduct && (
@@ -750,59 +758,33 @@ export default function NewSupplierPage({ searchParams }: { searchParams: Promis
                     <div className="grid gap-3 rounded-lg border border-border bg-zinc-950/30 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
                       <div className="space-y-2">
                         <label className="text-sm font-medium">Capability family to configure</label>
-                        <Select value={capabilityScope?.key || ""} onValueChange={(value) => { setCapabilityProductId(value); setCapabilityPage(0) }}>
+                        <Select value={capabilityProduct?.id || ""} onValueChange={setCapabilityProductId}>
                           <SelectTrigger className="h-11 text-sm"><SelectValue /></SelectTrigger>
                           <SelectContent>
-                            {capabilityScopes.map((scope) => {
-                              const completed = scope.product.supplier_fields.filter((field) => (productCapabilities[scope.productIds[0]]?.[field.key] || []).length > 0).length
-                              return <SelectItem key={scope.key} value={scope.key}>{scope.label} · {completed}/{scope.product.supplier_fields.length}</SelectItem>
+                            {selectedProducts.map((product) => {
+                              const completed = capabilityVariants[product.id]?.length || 0
+                              return <SelectItem key={product.id} value={product.id}>{product.name} · {completed} exact rows</SelectItem>
                             })}
                           </SelectContent>
                         </Select>
                       </div>
-                      <div className="min-w-36">
-                        <div className="mb-2 flex items-center justify-between text-xs"><span className="text-muted-foreground">Completed</span><span className="font-semibold text-foreground">{capabilityCompletedCount}/{capabilityProduct.supplier_fields.length}</span></div>
-                        <div className="h-2 overflow-hidden rounded-full bg-zinc-800"><div className="h-full bg-info transition-all" style={{ width: `${capabilityProduct.supplier_fields.length ? (capabilityCompletedCount / capabilityProduct.supplier_fields.length) * 100 : 0}%` }} /></div>
+                      <div className="min-w-36 text-right text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">{capabilityVariants[capabilityProduct.id]?.length || 0}</span> exact rows
                       </div>
                     </div>
 
                     <section className="rounded-lg border border-border bg-zinc-950/20 p-4 sm:p-5">
                       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-                        <div><h3 className="text-base font-semibold text-foreground">{capabilityScope?.label || capabilityProduct.name}</h3><p className="mt-1 text-xs text-muted-foreground">{capabilityProduct.supplier_fields.length ? `Fields ${capabilityPage * CAPABILITY_PAGE_SIZE + 1}-${Math.min((capabilityPage + 1) * CAPABILITY_PAGE_SIZE, capabilityProduct.supplier_fields.length)} of ${capabilityProduct.supplier_fields.length} · applied to ${capabilityScope?.productIds.length || 1} products` : "No capability fields configured"}</p></div>
-                        <Badge variant="info">Page {capabilityPage + 1} of {capabilityPageCount}</Badge>
+                        <div><h3 className="text-base font-semibold text-foreground">{capabilityProduct.name}</h3><p className="mt-1 text-xs text-muted-foreground">Create only combinations this supplier actually stocks or can source. Each row is matched independently.</p></div>
                       </div>
-                      {capabilityProduct.supplier_fields.length === 0 ? (
-                        <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">No supplier capability fields are available. Review this product in Product Specs.</p>
-                      ) : (
-                        <div className="space-y-5">
-                          {visibleCapabilityFields.map((field) => {
-                            const selectedValues = productCapabilities[capabilityScope?.productIds[0] || capabilityProduct.id]?.[field.key] || []
-                            return (
-                              <div key={field.key} className="space-y-2">
-                                <div className="flex items-center justify-between gap-3">
-                                  <label className="text-sm font-medium">{field.label}{field.unit_type ? ` (${field.unit_type})` : ""}</label>
-                                    {field.options.length > 0 && <button type="button" onClick={() => setScopeCapabilityValues(field.key, selectedValues.length === field.options.length ? [] : field.options)} className="text-xs font-semibold text-info hover:underline">{selectedValues.length === field.options.length ? "Clear" : "Select all"}</button>}
-                                </div>
-                                {field.options.length > 0 ? (
-                                  <div className="flex max-h-40 flex-wrap gap-2 overflow-y-auto pr-1">
-                                    {field.options.map((option) => {
-                                      const selected = selectedValues.includes(option)
-                                       return <button key={option} type="button" aria-pressed={selected} onClick={() => toggleScopeCapabilityOption(field.key, option)} className={cn("min-h-9 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors", selected ? "border-network bg-network/10 text-network" : "border-border bg-zinc-900/40 text-muted-foreground hover:text-foreground")}>{selected && <Check className="mr-1 inline h-3 w-3" />}{option}</button>
-                                    })}
-                                  </div>
-                                ) : (
-                                  <Input value={selectedValues.join(", ")} onChange={(event) => setScopeCapabilityValues(field.key, event.target.value.split(","))} placeholder="Values or range, for example M6-M20" className="h-11 text-sm" />
-                                )}
-                              </div>
-                            )
-                          })}
-                        </div>
+                      {capabilityOffering && (
+                        <SupplierCapabilityMatrix
+                          offering={capabilityOffering}
+                          onChange={(variants) => setCapabilityVariants((current) => ({ ...current, [capabilityProduct.id]: variants }))}
+                        />
                       )}
-                      {capabilityPageCount > 1 && (
-                        <div className="mt-6 flex items-center justify-between border-t border-border pt-4">
-                          <Button type="button" variant="outline" onClick={() => setCapabilityPage((current) => Math.max(0, current - 1))} disabled={capabilityPage === 0}><ChevronLeft />Previous fields</Button>
-                          <Button type="button" variant="outline" onClick={() => setCapabilityPage((current) => Math.min(capabilityPageCount - 1, current + 1))} disabled={capabilityPage >= capabilityPageCount - 1}>Next fields<ChevronRight /></Button>
-                        </div>
+                      {capabilityProduct.supplier_fields.length === 0 && (
+                        <p className="rounded-md border border-amber-500/20 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">No supplier capability fields are available. Review this product in Product Specs.</p>
                       )}
                     </section>
                   </div>

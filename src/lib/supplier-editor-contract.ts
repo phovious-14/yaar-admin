@@ -1,11 +1,12 @@
 export const SUPPLIER_EDITOR_CONTRACT_NAME = "admin_supplier_editor"
-export const SUPPLIER_EDITOR_CONTRACT_VERSION = 1
+export const SUPPLIER_EDITOR_CONTRACT_VERSION = 2
 export const SUPPLIER_EDITOR_REQUIRED_FEATURES = [
   "catalog_product_ids",
   "supplier_product_capabilities",
   "supplier_draft_resume",
   "product_specification_versions",
   "atomic_supplier_profile_save",
+  "supplier_capability_variants",
 ] as const
 
 export interface SupplierEditorContract {

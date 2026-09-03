@@ -196,6 +196,14 @@ export interface CreateSupplierPayload {
   gstin?: string | null
   product_ids: string[]
   product_capabilities: Record<string, Record<string, string[]>>
+  product_variants: Record<string, Array<{
+    attributes: Record<string, string[]>
+    availability_status: "in_stock" | "available_on_request" | "out_of_stock"
+    stock_quantity?: number | null
+    stock_unit?: string | null
+    source?: string | null
+    notes?: string | null
+  }>>
   custom_products: string[]
   delivery_available: boolean
   cities_served: string[]
@@ -481,6 +489,7 @@ export interface SupplierProductOffering {
   schema_ready: boolean
   schema_status: "draft" | "published" | "archived" | "missing"
   capabilities: Record<string, string[]>
+  variants: SupplierCapabilityVariant[]
   is_active: boolean
   notes: string | null
   fields: Array<{
@@ -490,6 +499,24 @@ export interface SupplierProductOffering {
     unit_type: string | null
     options: string[]
   }>
+}
+
+export interface SupplierCapabilityVariant {
+  id: string
+  supplier_product_offering_id?: string
+  catalog_product_id?: string | null
+  product_key: string
+  schema_version: number | null
+  schema_release_sha256: string | null
+  canonical_key?: string
+  attributes: Record<string, string[]>
+  availability_status: "in_stock" | "available_on_request" | "out_of_stock"
+  stock_quantity: number | null
+  stock_unit: string | null
+  stock_verified_at?: string | null
+  source?: string
+  is_active: boolean
+  notes: string | null
 }
 
 export interface Quote {
@@ -876,6 +903,25 @@ export const api = {
     return apiRequest(`/admin/api/suppliers/${id}/offerings`, {
       method: "PUT",
       body: JSON.stringify({ offerings }),
+    })
+  },
+
+  async updateSupplierCapabilityVariants(
+    supplierId: string,
+    catalogProductId: string,
+    variants: Array<{
+      attributes: Record<string, string[]>
+      availability_status: SupplierCapabilityVariant["availability_status"]
+      stock_quantity?: number | null
+      stock_unit?: string | null
+      source?: string | null
+      notes?: string | null
+    }>,
+    schemaReleaseSha256?: string | null,
+  ): Promise<{ status: string; variants: SupplierCapabilityVariant[] }> {
+    return apiRequest(`/admin/api/suppliers/${supplierId}/offerings/${encodeURIComponent(catalogProductId)}/variants`, {
+      method: "PUT",
+      body: JSON.stringify({ variants, schema_release_sha256: schemaReleaseSha256 || undefined }),
     })
   },
 

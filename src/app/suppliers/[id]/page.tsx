@@ -19,6 +19,7 @@ import type { SupplierCoordinates } from "@/components/supplier-location-picker"
 import GooglePlaceImport from "@/components/google-place-import"
 import StatusBadge from "@/components/status-badge"
 import PageTransition from "@/components/page-transition"
+import SupplierCapabilityMatrix from "@/components/supplier-capability-matrix"
 import { formatDate } from "@/lib/utils"
 
 // Shadcn UI Components
@@ -142,6 +143,23 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
           is_active: offering.is_active,
           notes: offering.notes,
         })))
+        for (const offering of offerings) {
+          if (offering.variants?.length) {
+            await api.updateSupplierCapabilityVariants(
+              id,
+              offering.catalog_product_id,
+              offering.variants.map((variant) => ({
+                attributes: variant.attributes,
+                availability_status: variant.availability_status,
+                stock_quantity: variant.stock_quantity,
+                stock_unit: variant.stock_unit,
+                source: variant.source,
+                notes: variant.notes,
+              })),
+              offering.schema_release_sha256,
+            )
+          }
+        }
       }
       toast.success("Supplier profile updated successfully")
       loadSupplierDetail()
@@ -433,19 +451,10 @@ export default function SupplierDetailPage({ params }: { params: Promise<{ id: s
                       Receives matches
                     </label>
                   </div>
-                  <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {offering.fields.map((field) => (
-                      <label key={field.key} className="block text-[9px] font-black uppercase text-muted-foreground">
-                        {field.label}{field.unit_type ? ` (${field.unit_type})` : ""}
-                        <Input
-                          className="mt-2 h-9 normal-case"
-                          value={(offering.capabilities[field.key] || []).join(", ")}
-                          onChange={(event) => updateCapability(offering.catalog_product_id, field.key, event.target.value)}
-                          placeholder={field.options.length ? field.options.slice(0, 4).join(", ") : "Values or range, comma-separated"}
-                        />
-                      </label>
-                    ))}
-                  </div>
+                  <SupplierCapabilityMatrix
+                    offering={offering}
+                    onChange={(variants) => updateOffering(offering.catalog_product_id, { variants })}
+                  />
                   <label className="mt-3 block text-[9px] font-black uppercase text-muted-foreground">
                     Internal product note
                     <Input
