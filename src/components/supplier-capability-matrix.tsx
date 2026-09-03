@@ -24,14 +24,35 @@ export default function SupplierCapabilityMatrix({ offering, onChange }: Props) 
   const columns = useMemo<ColumnDef<MatrixVariant>[]>(() => [
     ...fields.map((field) => ({
       id: field.key,
-      header: field.label,
+      header: () => (
+        <div className="space-y-0.5">
+          <div>{field.label}</div>
+          <div className="font-normal normal-case tracking-normal text-zinc-500">
+            {field.options.length ? `${field.options.length} schema options` : field.unit_type || "Free value"}
+          </div>
+        </div>
+      ),
       cell: ({ row }: { row: { original: MatrixVariant } }) => (
-        <Input
-          className="h-8 min-w-28 text-xs"
-          value={(row.original.attributes[field.key] || []).join(", ")}
-          placeholder={field.options[0] || "One exact value"}
-          onChange={(event) => updateCell(row.original.id, field.key, event.target.value)}
-        />
+        field.options.length ? (
+          <select
+            className="h-8 min-w-36 rounded-md border border-border bg-zinc-900 px-2 text-xs text-foreground"
+            aria-label={`${field.label} from global schema options`}
+            value={field.options.includes(row.original.attributes[field.key]?.[0] || "") ? row.original.attributes[field.key][0] : ""}
+            onChange={(event) => updateCell(row.original.id, field.key, event.target.value)}
+          >
+            <option value="">Select {field.label.toLowerCase()}</option>
+            {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
+          </select>
+        ) : (
+          <Input
+            className="h-8 min-w-28 text-xs"
+            type={field.input_type === "number" ? "number" : "text"}
+            value={row.original.attributes[field.key]?.[0] || ""}
+            placeholder={field.unit_type || "One exact value"}
+            aria-label={`${field.label} exact value`}
+            onChange={(event) => updateCell(row.original.id, field.key, event.target.value)}
+          />
+        )
       ),
     })),
     {
