@@ -147,6 +147,27 @@ export interface SupplierPlace {
   resolved_by?: "places_api" | "url_coordinates"
 }
 
+export interface SupplierDiscoveryResult {
+  place_id: string
+  supplier_name: string
+  phone_number: string | null
+  formatted_address: string | null
+  location_link: string | null
+  latitude: number
+  longitude: number
+  distance_km: number
+  business_status: string | null
+}
+
+export interface SupplierDiscoveryResponse {
+  items: SupplierDiscoveryResult[]
+  count: number
+  phone_count: number
+  provider: "google_places"
+  temporary: true
+  export_policy: "place_ids_only"
+}
+
 export interface SupplierOnboardingOptions {
   contract: SupplierEditorContract
   environment: "local" | "staging" | "production"
@@ -880,6 +901,19 @@ export const api = {
     return apiRequest<SupplierPlace>("/admin/api/places/resolve-google-maps", {
       method: "POST",
       body: JSON.stringify({ url }),
+    })
+  },
+
+  async discoverSupplierPlaces(payload: {
+    latitude: number
+    longitude: number
+    radius_km: number
+    query: string
+    max_results?: number
+  }): Promise<SupplierDiscoveryResponse> {
+    return apiRequest<SupplierDiscoveryResponse>("/admin/api/places/discover-suppliers", {
+      method: "POST",
+      body: JSON.stringify(payload),
     })
   },
 

@@ -23,6 +23,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  Radar,
 } from "lucide-react"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -117,6 +118,7 @@ export default function Sidebar() {
       badgeColor: "bg-red-500 text-white animate-pulse"
     },
     { name: "Product Specs", href: "/product-specifications", icon: ListChecks },
+    { name: "Extract Supplier Numbers", href: "/supplier-discovery", icon: Radar },
     ...(environment === "production"
       ? [
           { name: "Test Routing", href: "/whatsapp-routing", icon: Route },
@@ -407,6 +409,10 @@ export default function Sidebar() {
             <DropdownMenuItem onClick={() => router.push("/support-requests")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
               <Headphones size={14} />
               <span>Support Requests{counts.support ? ` (${counts.support})` : ""}</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/supplier-discovery")} className="text-zinc-300 focus:bg-zinc-900 focus:text-white gap-2">
+              <Radar size={14} />
+              <span>Extract Supplier Numbers</span>
             </DropdownMenuItem>
             {environment === "production" && (
               <>
